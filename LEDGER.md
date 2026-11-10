@@ -443,7 +443,7 @@ Sources: audit/2026-11-06/TRIAGE.md; SPEC A19 (C-27 amended, C-28, C-29).
   claim about the branchless search is made. Sources: `.handoff/evidence/roaring-search/a-fix/`,
   `a-fix.md`, `review-r2.md`, `.handoff/evidence/roaring-search/boundary/inl-mix.log` (the 322 / 452 + 322 / 700 numbers).
 
-### #53 -- The add + delete slowdown is the search result feeding the move *(MEASURED 2026-11-10, spike S10; ruling pending)*
+### #53 -- The add + delete slowdown is the search result feeding the move *(MEASURED 2026-11-10, spike S10; cost ACCEPTED by the maintainer 2026-11-10)*
 - Batch A's branchless `_lb16` reads 0.355..0.524 of the old body on `has`, but `add(x)` + `delete(x)` of an absent key reads 1.089..1.224 SLOWER at 16..2,048
   keys. A kernel with both bodies verbatim and no RoaringSet reproduces it (1.189 / 1.185 / 1.104 at 16 / 128 / 2,048, QUIET).
 - Three hypotheses, all out by rules fixed before their runs: H3 integration (P0 reproduced without the set; traced inlining identical, old and new, three kernel shapes);
@@ -454,7 +454,7 @@ Sources: audit/2026-11-06/TRIAGE.md; SPEC A19 (C-27 amended, C-28, C-29).
 - Rule: a branchless search's time is not its caller's time. Its result is data at the end of a chain of loads, and whatever consumes it waits; time the consumer.
   Measurement trap: a move-length axis at a fixed key position gives the old body a fixed search path, so that axis compares predictability, not moves (`end:m` +52 to +97 ns against `bnd:m` -14 to +35 ns).
 - Provenance: Apple M4 Pro only, V8 14.6. Two runs of each rung: first P0 QUIET, P1 / P2 / P2b PRELIMINARY (load1 2.95..4.05); then all four in one `quiet-lock run --strict` hold, 2026-11-10 00:21..00:24Z, exit 0, selftest 5 / 5, host QUIET at the lock (load1 2.86, baseline 2.21); load1 2.81 at the first PROV line and 3.19..3.78 at the later ones (the run itself included), one other node at 12.8% at one PROV pair (`logs/strict-1.log`). The figures above are the first run; the strict run reads P0 1.239 / 1.147 / 1.117, rep 0.411 / 0.465 / 0.493, twin 1.188 / 1.182 / 1.133, `jfed` 1.186 / 1.166 / 1.118, `jfree` 0.910 / 0.746 / 0.880, new column drop 15.9 to 41.1 ns. All 12 kill-rule verdicts match between the two runs.
-  A branch-prediction or memory-ordering finding does not transfer to another CPU by assumption. Not fixed; a fix needs a PROPOSAL inside `_lb16 <= 94` and `has` 452 B.
+  A branch-prediction or memory-ordering finding does not transfer to another CPU by assumption. Not fixed: the maintainer accepted the cost ("Accept, do Batch B", 2026-11-10), so it stands as Batch B's baseline. Reopening it needs a PROPOSAL inside `_lb16 <= 94` and `has` 452 B.
 - Sources: `.handoff/research/roaring-pair/` (INTAKE-2026-11-09.md, PROGRESS.md, pair-lab.mjs, logs/p0-1.log, p1-1.log, p2-1.log, p2b-1.log, inl-*.log); RESEARCH.md section 18.
 
 ---

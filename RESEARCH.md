@@ -1893,4 +1893,4 @@ its move does. Without writes the new body is 2 to 4x faster (P1), so this is th
 
 ### 18.5 Status
 
-No fix is evaluated here. Any change is a PROPOSAL with Q-ids and a maintainer handshake, inside `_lb16 <= 94` and `has` 452 B. Batch B waits for the maintainer's ruling: accept the cost and go to Batch B, or PROPOSAL first. Batch B's B3 adds an inline loop to `add` / `delete`, so the ruling sets its baseline.
+No fix is evaluated here. Ruling (maintainer, 2026-11-10): "Accept, do Batch B". The pair cost stands and is Batch B's baseline; B3 adds an inline loop to `add` / `delete`. Reopening it is a PROPOSAL with Q-ids and a maintainer handshake, inside `_lb16 <= 94` and `has` 452 B.

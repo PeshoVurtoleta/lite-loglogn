@@ -1840,3 +1840,57 @@ Rulings (maintainer, 2026-11-08; PROPOSAL section 7): adopt the branchless `_lb1
 second batch only if the real engine shows >= 1.10x over (a) on a mixed-size 4:1 stream, with T = 5 vs 6 decided
 there (a tie or split ships T = 5); (a) alone is a patch (0.6.1), (a) + (b) a minor (0.7.0); leave the set-op
 searches as shipped (a size-conditioned variant is an R2 question).
+
+## 18. RoaringSet add + delete pair slowdown (spike S10, 2026-11-10) -- the search result feeding the move
+
+Spike-first research, no shipped code changed. Record: `.handoff/research/roaring-pair/` (INTAKE-2026-11-09.md, PROGRESS.md, pair-lab.mjs, logs/). LEDGER #53. Every number below is one
+CPU (Apple M4 Pro), V8 14.6, node 26.8.2; K = 11 interleaved rounds, C = 3 compilations per column, median [q1..q3], ratio new / old (branchless 013f97a9 / branchy baa2818d), 0 B/op, TurboFan at start and end,
+oracle vs a sorted-array reference, A/A twin and must-fail SLOW control on every lane. REPORTED. Each rung ran twice: first P0 on a QUIET host and P1, P2, P2b PRELIMINARY (load1 2.95..4.05), then all four in one `quiet-lock run --strict` hold, 2026-11-10 00:21..00:24Z, exit 0, selftest 5 / 5, host QUIET at the lock (load1 2.86, baseline 2.21); load1 2.81 at the first PROV line and 3.19..3.78 at the later ones (the run itself included), one other node at 12.8% at one PROV pair; no kill-rule verdict changed (18.2b).
+
+### 18.1 The question
+
+Batch A's branchless `_lb16` reads 0.355..0.524 of the old body on `has`, but the pair `add(x)` + `delete(x)` of an absent key reads 1.089..1.224 SLOWER at 16..2,048 keys (+12 to +19 ns per pair; `.handoff/evidence/roaring-search/a-timing/`).
+
+### 18.2 The ladder and the rulings fixed before each run
+
+| rung | kernel | result | outcome |
+|---|---|---|---|
+| P0 | both bodies verbatim on a raw Uint16Array, no RoaringSet | 1.189 [1.186..1.196], 1.185 [1.161..1.209], 1.104 [1.100..1.114] at 16 / 128 / 2,048 (real set 1.211 / 1.180 / 1.089) | reproduced; H3 (integration) cannot stand |
+| P1 | no writes: search(x) + search(x) vs search(x) + search(y) | repeated: 0.408 / 0.473 / 0.501; independent: 0.263 / 0.349 / 0.465 | H1 (repeat prediction) KILLED at 3 of 3 |
+| P2 | P0 with the moves on a twin array the search never reads | twin: 1.191 / 1.215 / 1.154; control: 1.213 / 1.199 / 1.107 | H2 (aliasing) KILLED at 3 of 3 |
+| P2b | the twin layout; moves positioned by `j` (`jfed`) or by a precomputed reference (`jfree`) | `jfed` 1.193 / 1.191 / 1.105 SLOWER; `jfree` 0.902 / 0.757 / 0.886 FASTER | H4 STANDS at 3 of 3; added by maintainer ruling after P2 |
+
+Traced inlining (`--trace-turbo-inlining`, per column, three kernel shapes) is identical for both bodies, so no TurboFan decision explains the kernel results (LEDGER Law 3, #35).
+
+### 18.2b The strict run (logs/strict-1.log; ratios new / old at 16 / 128 / 2,048 keys, first run -> strict)
+
+| lane | first run | strict run |
+|---|---|---|
+| P0 `size` | 1.189 / 1.185 / 1.104 | 1.239 [1.217..1.258] / 1.147 [1.130..1.169] / 1.117 [1.101..1.124] |
+| P1 `ind` | 0.263 / 0.349 / 0.465 | 0.265 / 0.348 / 0.450 |
+| P1 `rep` | 0.408 / 0.473 / 0.501 | 0.411 / 0.465 / 0.493 |
+| P2 `ctl` | 1.213 / 1.199 / 1.107 | 1.218 / 1.166 / 1.102 |
+| P2 `twin` | 1.191 / 1.215 / 1.154 | 1.188 / 1.182 / 1.133 |
+| P2b `jfed` | 1.193 / 1.191 / 1.105 | 1.186 / 1.166 / 1.118 |
+| P2b `jfree` | 0.902 / 0.757 / 0.886 | 0.910 / 0.746 / 0.880 |
+
+All 12 kill-rule verdicts match. One report-only word differs (`ctl:4095` WITHIN 1.047 -> SLOWER 1.057); none of the report-only lanes gates anything.
+
+### 18.3 The mechanism
+
+The new body's slowdown is the data flow from the search's result into the `copyWithin` arguments. In P2b `j` is still computed, returned and oracle-checked in both lanes. Take it off the move's arguments and new goes from SLOWER to FASTER at every size. The old column does not move between the two lanes
+(50.24 / 51.04, 75.04 / 78.92, 167.24 / 166.76, 244.10 / 247.18 ns); the new column drops 14.3 to 38.0 ns per pair in the first run (60.35 -> 46.02, 89.29 -> 59.20, 184.67 -> 146.71, 266.01 -> 227.97) and 15.9 to 41.1 ns in the strict run. The old body's result comes out of predicted branches, and its move does not wait for it; the new body's result is data at the end of a chain of loads, and
+its move does. Without writes the new body is 2 to 4x faster (P1), so this is the search's result being consumed, not the search itself.
+
+### 18.4 Limits
+
+- The rung names the data flow, not what sits below it (which queue or stage the move waits in). No microarchitectural counter was read.
+- `jfree` is a diagnostic: a real operation has no precomputed position to take the move from.
+- P3 (the real RoaringSet with a held `y`) was not run; its H3 clause could not fire after P0. The kernel's ratios match the real set's to within 0.03 on the rule sizes (P0).
+- `end:m` (fixed key position) is confounded by the old body's fixed search path; `bnd:m` (bounded shift, random position) is the cleaner axis. Neither gated anything.
+- H2's kill rules out aliasing with the searched array in this kernel; it does not touch effects that need only the writes to exist.
+- Branch prediction and memory ordering do not transfer to another CPU by assumption.
+
+### 18.5 Status
+
+No fix is evaluated here. Any change is a PROPOSAL with Q-ids and a maintainer handshake, inside `_lb16 <= 94` and `has` 452 B. Batch B waits for the maintainer's ruling: accept the cost and go to Batch B, or PROPOSAL first. Batch B's B3 adds an inline loop to `add` / `delete`, so the ruling sets its baseline.

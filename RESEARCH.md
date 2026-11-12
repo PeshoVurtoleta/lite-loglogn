@@ -1894,3 +1894,100 @@ its move does. Without writes the new body is 2 to 4x faster (P1), so this is th
 ### 18.5 Status
 
 No fix is evaluated here. Ruling (maintainer, 2026-11-10): "Accept, do Batch B". The pair cost stands and is Batch B's baseline; B3 adds an inline loop to `add` / `delete`. Reopening it is a PROPOSAL with Q-ids and a maintainer handshake, inside `_lb16 <= 94` and `has` 452 B.
+
+---
+
+## 19. Hacker's Delight intake for StratifiedBitset and RoaringSet (2026-11-12) -- no change to Batch B
+
+Source: Hacker's Delight (Warren, 2nd ed. 2012) via cp-algorithms "Bit manipulation" and the Go port
+https://github.com/nikolaydubina/go-hackers-delight (MIT, one file per book section, active 2026-11; checked 2026-11-12). Teaching write-up:
+`../../Learning/Bitwise.md` PART 15. Every formula named below was checked against a naive per-bit
+oracle (2,000,000 random int32 + edge words, Node 26.8.2, 0 mismatches). Nothing here is timed, nothing
+shipped changes, and none of it is a PROPOSAL.
+
+- **StratifiedBitset: nothing to add.** Successor and predecessor are already `x & -x`, `clz32` and range
+  masks. None of the book's rightmost-bit family adds an operation it needs.
+- **RoaringSet already uses a book-style trick.** `runOptimize` counts runs in a bitmap container as
+  `popcnt32(v & ~((v << 1) | (prev >>> 31)))` (LogLogN.js:3160, 4007): the "first bit of every run" formula,
+  with a carry so that a run crossing a word boundary counts once. Bitwise.md 15.1 verifies the formula.
+- **Carry-save array popcount: a WEAK lead.** The book's section 5-1 sums 8 or 16 words through carry-save
+  adders and pays one popcount per group. The Go port's `CountOnesArrayGroup8` is a reference.
+  - The only bulk counts are the set-op sizes (`_intersectBitmapBitmap`, `_intersectRunBitmap`, about
+    LogLogN.js:3755-3805). The code marks them **Cold**.
+  - `_intersectBitmapBitmap` is summary-driven: it visits only the words both summaries hold, not a dense
+    2,048-word sweep. Carry-save groups need consecutive words, so the lead applies only to dense
+    bitmap x bitmap pairs.
+  - In JS there is no SIMD, so the gain may be small.
+  - Probe only if a consumer times `intersectionSize` on dense containers. Kill rule before the run:
+    >= 1.10x at 50% density with no loss beyond the A/A band at 6% density (a bitmap container's floor,
+    > 4,096 of 65,536).
+- **Out of scope here:** software PEXT / PDEP (book section 7-4) was the S2 question of the closed FusionTree
+  spike (16.1, borderline at best).
+- **The Go port's own benchmarks agree with Bitwise.md 12.10.** On its arm64 run, the plain or built-in
+  version beat the book's trick for leading zeros and for division by small constants. A book trick is a
+  candidate for a measurement, not a speedup.
+
+---
+
+## 20. Bitcoin Core bitset.h intake (2026-11-12) -- the value is its fuzz design, not its algorithms
+
+Source: Bitcoin Core `src/util/bitset.h` (528 lines) and `src/test/fuzz/bitset.cpp` (318 lines), MIT, read from
+bitcoin/bitcoin master on 2026-11-12. (The link offered was kerrigan-network/kerrigan, a Dash-derived coin: it has
+NO bitset.h -- 404, and no match in its 4,875-file tree. The description fits Bitcoin Core's cluster-mempool
+bitset.) Nothing here is timed; nothing shipped changes; none of it is a PROPOSAL.
+
+**What the header is.** `IntBitSet<I>` (one machine word) and `MultiIntBitSet<I, N>` (N words). The `BitSet<N>`
+alias picks one word when N fits, the same size rule as Learning/Bitwise.md PART 8. It provides:
+
+- First = `countr_zero`, Last = `bit_width - 1`, Count (SWAR popcount), `Fill(n)` (low n bits);
+- Set / Reset / `[]`;
+- `| & - ^`;
+- `IsSubsetOf` / `IsSupersetOf` / `Overlaps`;
+- an iterator that stays in the word (`v &= v - 1`, then ctz).
+
+The multi-word First / Last / Count / Overlaps are linear word scans with no summary. StratifiedBitset's pyramid,
+lite-o1 BitSet's summary and FastBit1024's `_active` / `_full` are all ahead of it. **Nothing algorithmic to port**
+into StratifiedBitset or RoaringSet.
+
+**The fuzz design is the part to reuse.** In `bitset.cpp`:
+
+- **A simulation test.** It keeps up to 4 live sets, each mirrored by a `std::bitset` reference. The fuzzer's input
+  bytes pick the OPERATION SEQUENCE and the operands. The bit CONTENTS come from a fixed-seed RNG; the file's
+  comment argues that the stored bits matter less than the sequence for finding edge cases.
+- **A full compare after every operation.** `compare_fn` runs 14 times: iteration vs `[]` at every position,
+  First / Last, Count, None / Any, subset / superset / overlap / equality.
+- **The same size through different layouts, against the same reference.** 64 bits is tested as `IntBitSet<u64>`,
+  `MultiIntBitSet<u64,1>`, `<u32,2>` and `<u16,4>`. Each layout must agree with the reference, and therefore
+  with each other.
+
+**Lead CIDF (cross-implementation differential fuzz) for the suite's bitsets.** Several of the suite's bitsets
+answer overlapping questions:
+- FastBit32 (32 bits), FastBit64, FastBit1024 (variable cap), lite-o1 BitSet, StratifiedBitset;
+- RoaringSet for has / min / max / successor / predecessor / intersects.
+
+The proposal is one seeded op-stream interpreter, one plain reference (a Uint8Array of bits), and every
+implementation that supports an op runs the same stream. It should go further than Bitcoin's test in three
+places:
+
+1. **Sizes that are not whole words.** Bitcoin's sizes are all multiples of 16. The suite's capacities are
+   arbitrary, so use 1, 31, 32, 33, 63, 64, 65, 1023, 1024, 1025 (a partly used last word, summary boundaries).
+2. **Aliasing.** Bulk ops with the set itself as the argument (`a.and(a)`, `a.xor(a)`), plus bulk ops
+   interleaved with single-bit ops, so a summary rebuilt by a bulk op is then exercised by `set` / `unset`.
+3. **Replay.** The seed is printed on failure; a nightly lane runs fresh seeds (the LiteTLSF ROADMAP section 6
+   pattern).
+
+Compare every inspector after every op while N <= 256. Above that, compare a rotating subset each op and
+everything every K ops.
+
+Optional, not checked: coverage-guided fuzzing for JS (for example Jazzer.js) would need a devDependency in a
+nightly lane only. That is a maintainer decision, given "node:test only".
+
+**Small facts recorded:**
+- **Popcount.** Bitcoin's 32-bit tail is two shift-adds (`v += v >> 8; v += v >> 16; & 0x3f`); the suite's is
+  `Math.imul(v, 0x01010101) >>> 24`. Identical on 5e6 random words + edges. Which is faster in JS is unmeasured.
+  Its comment claims SWAR beats `std::popcount` on non-SSE4 x86: a C claim.
+- **The `Fill(0)` trap.** C guards `Fill(0)` because `~0 >> 32` is undefined. In JS, `~0 >>> (32 - 0)` is
+  `>>> 32`, which is `>>> 0`: all ones, not 0. FastBit32 `rangeMask(start, end)` takes an inclusive range, so it
+  can never be empty and never hits it. Any future `fill(n)` / `fillLow(n)` must guard n === 0.
+- **A doc slip in the source.** The comments on `operator|=` and `operator&=` are swapped ("binary AND" on `|=`).
+  An outside instance of the reviewer's doc-truth check.

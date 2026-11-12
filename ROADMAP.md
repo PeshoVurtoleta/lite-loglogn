@@ -1357,4 +1357,45 @@ FastBit in this suite uses two Uint32 lanes, never BigInt / BigUint64Array on a 
 lite-fastbit32 (amended 2026-10-22: devDependencies for oracles / foils / harness pieces, or an
 OPTIONAL caller-injected peer, are allowed and encouraged; the main file never imports one).
 
+## LiteBisect adoption lead (note added 2026-11-12 from the LiteBisect orchestrator, corrected the same day; a LEAD, not a plan)
+
+`@zakkster/lite-bisect` (../LiteBisect) ships per-type sorted-array search kernels for Float64Array,
+Float32Array, Uint32Array, Uint16Array and Int32Array, each called as `(a, lo, hi, x)` on a half-open sub-range:
+lowerBound / upperBound in a branchless and a branchy form, lowerBoundHint (gallops from the previous
+answer; coherent query streams only), segment (upper - 1), nearest (tie -> lower index), and cold
+assertRange / assertSorted. Status: 1.0.0 NOT released yet (its P3: the STATISTICAL A/B and a week of
+green nightly CI come first). Inventory and plan: ../LiteBisect/ROADMAP.md sections 2 and 8 (P2 adoption).
+Expected payoff here is low: most of the value flows the other way (LiteBisect's inherited evidence, its
+LEDGER I1-I8, comes from this package's RESEARCH 16-18).
+
+Sites here (LiteBisect inventory 2026-11-10; line numbers re-checked 2026-11-12 at LogLogN.js 013f97a9, i.e.
+BEFORE Batch B: its B2 moves the k = 2 searches in has / add / delete / successor / predecessor onto a new
+`_lbArr` LUT window, leaving `_lb16` in `_rangeScanN` / `_rangeScanR` and `_chunkHasLo`; re-check after Batch B):
+- YFastTrie._lb (LogLogN.js:1133): lower bound on Uint32Array buckets; FEEDS copyWithin. Fit:
+  lowerBoundBranchyU32 (shared code, no expected speed change).
+- _lb16 (LogLogN.js:2421): Uint16Array; FEEDS copyWithin; branchless since 2026-11-08 (RESEARCH 17).
+  NOT a candidate: lowerBoundBranchlessU16 is a different body (103 B, a `0 - (cmp | 0)` mask, a half-open
+  range with an empty-range check) from ours (91 B sign-shift over base + len). 103 B breaks the
+  `_lb16 <= 94` gate and would bring back the has-in-caller boxing of LEDGER #52 (LiteBisect LEDGER I2 says
+  the same).
+- _lbRun (LogLogN.js:2432; callers 2599 / 2774 / 2817 / 3251 / 3310): compound key (start + len over
+  runs). No fit (LiteBisect R-6).
+- intersect gallop + exact (inventory lines 3628 / 3635, not re-checked): RESEARCH 17.5 left it branchy.
+  lowerBoundHint is a gallop with a different contract; not a candidate unless measured.
+
+Rules if this is ever picked up:
+- Adoption is this package's own reviewed change, with its own A/B that times the consumer, not the
+  search alone (LiteBisect LEDGER law 1). Start only after lite-bisect 1.0 is on npm.
+- Suite law: zero runtime deps. Using lite-bisect at runtime needs a maintainer decision first
+  (peerDependency, or a copied kernel pinned by sha); ask before adding it.
+- A site whose result feeds a write (splice / copyWithin) stays branchy unless measured. `_lb16` is the
+  measured exception: its add + delete cost (1.09-1.22x, RESEARCH 18, LEDGER #53) was ACCEPTED by the
+  maintainer on 2026-11-10, and Batch B's mode b A/B measures a branchy write path as a REPORTED third
+  column B' (PLAN addendum B-A1, Q-W1 ruled 2026-11-11); adopting B' would be a separate PROPOSAL.
+- Cross-CPU (REPORTED): LiteBisect LEDGER C11 (hosted run 2026-11-12, F64 kernels, not this package's code)
+  reads the feeds-write slowdown in the same direction on x86 (AMD EPYC: 1.196 / 1.249 at n = 16 / 128) and
+  an Apple M1 VM (1.617 / 1.433), vs 1.489 / 1.482 on the M4 Pro; read-only branchless stays FASTER
+  (0.326..0.431 on x86). One run per OS.
+- LiteBisect's speed evidence covers n <= 65,536 Float64 (powers of two); larger arrays are unmeasured.
+
 MIT (c) Zahary Shinikchiev

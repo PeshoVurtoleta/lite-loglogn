@@ -1194,6 +1194,17 @@ which fits this family's bounded-in-U theme (section 2).
   `intersectionSize(other)` by a top-down summary-pruned walk, materializing nothing (the R2 API
   rule). Honest bound: worst case O(U / 32) (evens vs odds read every word); fast only when the
   summaries are disjoint high up. Unscheduled; pairs with R2.
+- **Symmetric-difference count + cross-package name Q-XSZ (note added 2026-11-12 from the lite-fastbit32
+  orchestrator; a LEAD for R2, not a plan).**
+  - RoaringSet ships `intersects` / `intersectionSize` / `unionSize` / `differenceSize` but not the fourth
+    count, |A xor B| (Java RoaringBitmap `xorCardinality`, CRoaring `roaring_bitmap_xor_cardinality`).
+    R2 already plans `xor` (row R2 above). The count fits the same cold, materialize-nothing rule. Law for its
+    oracle: it equals `unionSize - intersectionSize`; one pass instead of two is its only gain.
+  - The StratifiedBitset counting forms (the bullet above) would take the same fourth member.
+  - Q-XSZ: `symmetricDifferenceSize` (matches the long names above) vs `xorSize` (matches `xor()`). Rule it ONCE
+    for lite-loglogn, lite-fastbit32 (1.8.0 intake, `../LiteFastBit32/ROADMAP.md` "1.8.0 candidate: word ops")
+    and lite-o1 BitSet (`../LiteO1/ROADMAP.md`, same note). FastBit1024 copied this package's names (FastBit
+    RESEARCH 16), so the three should not diverge.
 - **S-H1 StratifiedBitset [min, max] headers (candidate, 2026-11-02, RESEARCH.md 15.4).** min / max in 1
   read (from 4 - 7), out-of-range successor / predecessor in 1 read; two compares per add, a bounded
   re-search when the min or max is deleted. The B5 count gate and the RESEARCH.md 14.8 sweep have measured

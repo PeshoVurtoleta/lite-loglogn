@@ -7,7 +7,7 @@ here is re-litigated without a new mechanism that clears every gate the original
 cleared.*
 
 Numbering note: entries are numbered once, in section order (A #1-#16, B #17-#29, C #30-#39, D
-#40-#46); #47-#51 are the 2026-11-06 pre-release audit (end of section B); #52 is in section C
+#40-#46, #54); #47-#51 are the 2026-11-06 pre-release audit (end of section B); #52 is in section C
 (after #39). A new entry takes the next free number (#53 on) and is placed at the end of its
 section; existing numbers never move. Commit ids are as on `main` after the maintainer's
 message rewrites (see #42); a pre-rewrite id appears only in #42, as the id that moved
@@ -516,3 +516,18 @@ Sources: audit/2026-11-06/TRIAGE.md; SPEC A19 (C-27 amended, C-28, C-29).
   names, alone".
 - Sources: `.handoff/archive/HISTORY-2026-10-22-B2b-to-XftB2.md`;
   `.handoff/archive/HISTORY-2026-10-22-to-2026-11-01.md`.
+
+### #54 -- Four ways a lite-utils gate passed while measuring nothing *(FIXED 2026-11-17 .. 2026-11-18, unit L0)*
+- (a) `node --test <glob>` that matches no file exits 0 with 0 tests: a `verify` step that
+  measures nothing. Caught in review (L-A5); `test:liteutils` names its files explicitly.
+- (b) A narrowing option (`--member` / `--lib`) could turn a FAIL into exit 0 because the failing
+  member was never run. A narrowed run that would pass is NO-VERDICT (exit 2); only the
+  no-option run passes (L-A5).
+- (c) The upstream driver mode defaults `--fn` to `$ME`, else `m0`: a caller that omits it
+  silently measures the wrong function. `lu-pair` requires `--fn` (L-A3).
+- (d) lite-utils refusals print `VERDICT NO-VERDICT` on stderr only, so a "stdout VERDICT
+  required" check must special-case a refusal (exit 2) while any other missing stdout VERDICT is
+  exit 3; a stderr VERDICT never rescues a stdout one (L-A3 (1), L-A6).
+- Law 1 (fail closed): each trap was a pass on an unverified state; each fix is a must-fail row
+  that trips exactly that cause.
+- Sources: `.handoff/PLAN-liteutils.md` L-A3, L-A5, L-A6.

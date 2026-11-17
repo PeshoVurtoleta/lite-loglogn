@@ -447,8 +447,8 @@ measurements" below (REPORTED, gates nothing).
 
 ## Gates and measurements (tiered)
 
-- DETERMINISTIC (npm test = 1188 tests, 1187 pass, 1 skipped (the opt-in DEEP small-scope run), 0 fail,
-  the 2026-11-08 23:09-23:16Z boundary run (revert check, npm test, torture), Node v26.8.2, LogLogN.js 013f97a9, 1 run, PRELIMINARY host (not QUIET; load averages 3.03 4.54 5.07 at the start, 2.73 8.87 8.41 at the end, another node at 9.1% CPU at the start); also npm run verify = test + test:types + torture + test:perf): exact counts (words for
+- DETERMINISTIC (npm test = 1216 tests, 1215 pass, 1 skipped (the opt-in DEEP small-scope run), 0 fail,
+  the unit L0 docs-batch run of 2026-11-18, Node v26.8.2, 1 run, exit 0; host load was not recorded for it; also npm run verify = test + test:types + torture + test:perf + gates:bytecode + test:liteutils): exact counts (words for
   StratifiedBitset and vEBTree, level-table touches for XFastTrie, touches + bucket reads + word moves for YFastTrie), seeded oracle fuzz,
   sibling oracles (lite-o1 BitSet / EliasFano, lite-logn Scapegoat + SortedArray;
   0 divergences), space pins, tier parity, bytecode-size gates, a parity pin of

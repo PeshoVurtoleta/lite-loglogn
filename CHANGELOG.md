@@ -39,6 +39,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   2.21). Another `node` read 10.2% CPU at the start of the second run; the other 3 samples saw none
   at or above the sampler's 10% floor.
   A/A within 0.95..1.05 in every lane, 0 B/op. `successor` was not timed.
+- Dev-only: the `@zakkster/lite-utils` ^1.0.0 devDependency replaces the copied
+  `test/tools/inlining-budget-diff.sh` (copy-vs-bin parity: 12/12 traces agreed before the copy was
+  retired). New `npm run gates:bytecode` (a second oracle for the bytecode pins) and
+  `npm run test:liteutils` are in `verify`; the bin self-tests run in `verify`, not in `npm test`
+  (about 70 s serial). Nothing shipped changes.
 
 ## [0.6.0] - 2026-11-06
 

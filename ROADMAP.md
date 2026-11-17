@@ -1267,7 +1267,7 @@ which fits this family's bounded-in-U theme (section 2).
    - sizes: n = 0 / 1e3 / 1e6, sparse / clustered / dense keys, at U = 2^20 and 2^32;
    - beside StratifiedBitset, the PagedBitset sketch, lite-o1 BitSet (U <= 2^25) and YFastTrie.
 3. **Allocation:** 0 B/op on a warm pool for every op and for the conversion lane, using the torture method (lite-gc-profiler + lite-leak). Include the must-fail controls listed under Gates below.
-4. **Bytecode sizes** of the hot bodies, with the LiteUtils inlining / bytecode budget scripts (copied, never imported).
+4. **Bytecode sizes** of the hot bodies, with the LiteUtils inlining / bytecode budget scripts (copied, never imported). *(Superseded 2026-11-16/17: `@zakkster/lite-utils` is a devDependency since unit L0; the copy was retired.)*
 5. **REPORTED timings** on the RESEARCH.md 14.8 shapes: the RoaringSet variants vs StratifiedBitset, vEBTree, YFastTrie and lite-o1 BitSet, interleaved A/B.
 6. **Each candidate change** above as its own variant copy, fuzzed with `roaring-fuzz.mjs` (targeted cases kept) and measured on 1-5.
 

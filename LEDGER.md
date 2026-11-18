@@ -7,8 +7,8 @@ here is re-litigated without a new mechanism that clears every gate the original
 cleared.*
 
 Numbering note: entries are numbered once, in section order (A #1-#16, B #17-#29, C #30-#39, D
-#40-#46, #54); #47-#51 are the 2026-11-06 pre-release audit (end of section B); #52 is in section C
-(after #39). A new entry takes the next free number (#53 on) and is placed at the end of its
+#40-#46, #54); #55 is at the end of section A; #47-#51 are the 2026-11-06 pre-release audit (end of
+section B); #52 is in section C (after #39). A new entry takes the next free number (#53 on) and is placed at the end of its
 section; existing numbers never move. Commit ids are as on `main` after the maintainer's
 message rewrites (see #42); a pre-rewrite id appears only in #42, as the id that moved
 (a57c46f, f480ab4, 5601706 are not on main). `.handoff/` is gitignored: its paths resolve in
@@ -180,6 +180,30 @@ vEB PLAN A9, vEB PLAN C-19).
   "2,184 writes" figure later proved stale because R0 counted 65 `_q` writes.
 - Sources: HISTORY.md 2026-11-04 planner burst; ROADMAP.md (RoaringSet planned); 4602bcc;
   `.handoff/evidence/roaring-g4-b1-review.md` r1 (FILLERS A2).
+
+### #55 -- A second search body in has's tree: Batch B's `_lbArr` declined at S1; one shared call fits *(PARKED 2026-11-18, Batch B S1; spike R-LUT 2026-11-18)*
+- The wall: Batch B's B2 swapped has's k = 2 `_lb16` call for a LUT-window `_lbArr` (150 B). has + `_lb16` + `_lbArr` =
+  435 + 91 + 150 = 676 > 640, the ceiling #52's arithmetic gives has's tree (766 - 126 of non-search inlinees). The
+  planner delta (B-A2) predicted it from the PROPOSAL's nominal 153 B and made S1 a stop gate, so B3 / B4 were never
+  written; the B1 + B2 diff is parked as `roaring-lut-b1` (LogLogN.js 4c6f0f33).
+- Shrinking the body does not reach the 114 B room: literals 146 B, an absolute slab index 156 B, `_lbArr` calling `_lb16`
+  puts `_lb16` in has's tree twice (712). The empty-bucket test is not dead: a 4,096-key array with empty top buckets reads
+  one past `_lU16` in the slab's last slot without it (mutant noguard(D): 61,440 out-of-bounds reads per stale fill;
+  the parked `_lbArr` without its guard: 141,314 oracle errors).
+- What fits (spike R-LUT, probe builds only): has's k = 1 and k = 2 branches share ONE `_lb16` call (design D3; k = 2
+  window = the LUT bucket). has 445 B, tree 536 B; the mix caller charges 662 of 766; `mix hi` 0.0447 B/op (control 16.04).
+  Timed with the LUT built: has A / D3 1.284..1.474 on arrays, 1.214..1.221 mixed, 0.998..1.002 on small containers.
+- Rule: count the search bodies a hot caller inlines, not just their sizes. A merged call site can remove a whole body
+  from the tree; a smaller body only trims one.
+- Provenance: Apple M4 Pro, Node v26.8.2, V8 14.6.202.34. Sizes DETERMINISTIC. Trace REPORTED: one non-strict
+  `quiet-lock run`, QUIET at the lock (load1 3.04, baseline 2.21). The bin printed NO-VERDICT because the brief's `--fn`
+  named `_lbArr`, which frozen A lacks; the reading comes from its decision and budget lines. Timing: two runs, one
+  PRELIMINARY and one `quiet-lock run --strict` (2026-11-18 01:45:32..01:46:02Z, QUIET, load1 2.11 -> 2.50, exit 0); K = 11,
+  A/A 0.979..1.013, SLOW 2.46..3.17x. No timing claim about the shipped engine. RULED 2026-11-18 (PROPOSAL section 8.5):
+  Q-L1 "D3 (Recommended)"; Batch B resumes after a planner delta (PLAN B-A9).
+- Sources: `.handoff/evidence/roaring-search/b-b1/S1.md`; `.handoff/rejected/roaring-lut-b1/`; PLAN-roaring-search.md B-A2,
+  B-A8; `.handoff/research/roaring-lut/` (INTAKE-2026-11-18.md, PROGRESS.md, r1-sizes.mjs, logs/r1-sizes-2.log, r2/R2.md,
+  r3/R3.md, r3/logs/prelim.log, r3/logs/strict.log); RESEARCH.md section 21; PROPOSAL-roaring-search.md section 8.
 
 ---
 

@@ -1991,3 +1991,49 @@ nightly lane only. That is a maintainer decision, given "node:test only".
   can never be empty and never hits it. Any future `fill(n)` / `fillLow(n)` must guard n === 0.
 - **A doc slip in the source.** The comments on `operator|=` and `operator&=` are swapped ("binary AND" on `|=`).
   An outside instance of the reviewer's doc-truth check.
+
+## 21. RoaringSet LUT search inside has's TurboFan budget (spike R-LUT, 2026-11-18) -- one search body in has, not a smaller one
+
+Question. Batch B (the T = 5 offset LUT per array container) stopped at its stop gate S1: has + `_lb16` + `_lbArr` = 435 +
+91 + 150 = 676 B against the 640 B ceiling that LEDGER #52's arithmetic gives has's tree inside a mixed-kind caller
+(766 - 126 of non-search inlinees). Is there a LUT search whose bytecode fits, and does it keep the LUT's has win over
+Batch A's branchless `_lb16`? Records: `.handoff/research/roaring-lut/` (INTAKE-2026-11-18.md, PROGRESS.md, r1-sizes.mjs,
+r2/R2.md, r3/R3.md, logs). Probe builds only; LogLogN.js was not edited. One CPU (Apple M4 Pro), Node v26.8.2, V8 14.6.
+
+R1, sizes (DETERMINISTIC). Twelve candidates (the parked B1 + B2 file and eleven cut from it by anchored substitutions), each passing an
+exhaustive correctness oracle (lo = 0..65535, 12 array shapes in the slab's last slot behind an out-of-bounds counter, two
+stale fills) that killed four planted mutants. Shrinking `_lbArr` fails: literals for LUT_S / LUT_SH save 4 B (146), an
+absolute slab index costs 6 B (156), and calling `_lb16` from `_lbArr` puts `_lb16` in has's tree twice (712). The guard
+`if (w === 0)` is not dead: a 4,096-key array whose top buckets are empty reads one past `_lU16` in the last slot (mutant
+noguard(D): 61,440 out-of-bounds reads per stale fill; the parked `_lbArr` without its guard: 141,314 oracle errors). Two designs fit:
+- D3: has's small-container (k = 1) and array (k = 2) branches share ONE `_lb16` call. k = 1 searches [0, len) of `_sData`;
+  k = 2 searches the LUT bucket of `_lU16` and returns false on an empty bucket. has 445 B, TREE 536 B (104 under the
+  ceiling; A is 634). add / delete / successor / predecessor still call a 150 B branchless `_lbArr`, outside has's tree.
+- CL: `_lbArr` as a linear scan of the bucket, 93 B, TREE 619 B.
+
+R2, trace with the LUT built (B3 upkeep + B4 builds, probe-only; a differential vs frozen A over 794,705 ops and 91,407 LUT
+chunk checks passed; three mutants killed per build). Trace (REPORTED, Law 14): the deciding bin printed NO-VERDICT (its `--fn`
+named `_lbArr`, which frozen A lacks); read from its budget lines, has stays TurboFan-inlined into the mix caller, whose
+charge is has + has's own charge: A 760 =
+452 + 308, D3 662 = 445 + 217, CL 745 = 435 + 310 (ceiling 766). The `mix hi` probe reads 0.0447 B/op on all three, and
+its `--no-turbo-inlining` control reads 16.04. REPORTED side effects: delete's tree under D3 drops `_topClear` (872 - 91 +
+150 = 931 > 920); B3 grows add / delete by ~108 B; add skips `_promoteSingle` on budget in both builds (A does not inline it either).
+
+R3, timing (one `quiet-lock run --strict`, QUIET, plus one PRELIMINARY run; K = 11, 3 compilations per column, A/A
+0.979..1.013, SLOW control 2.46..3.17x, 0 B/op). Median A / X across the two runs:
+
+| lane                  | D3          | CL          |
+|-----------------------|-------------|-------------|
+| has, 128..4,096 keys  | 1.284-1.474 | 1.057-1.343 |
+| has, 4,096 keys       | 1.413-1.474 | 1.057-1.068 |
+| has, small (k = 1)    | 0.998-1.002 | 0.990-1.006 |
+| has, every kind mixed | 1.214-1.221 | 1.045-1.054 |
+| add + delete pair     | 1.035-1.179 | 1.027-1.250 |
+
+Reading. The budget is met by taking a search body out of has, not by shrinking one. D3 keeps the LUT's has win (the
+2026-11-08 layouts probe read 1.10x / 1.32x on mixed read + write streams; this spike's mixed stream is has-only and
+reads 1.21x). k = 1 is unchanged.
+CL's linear scan fades at 4,096 keys (about 128 keys per bucket), as the INTAKE predicted. Both candidates read faster
+than Batch A on add + delete; CL is faster there at 512 / 2,048 keys, which fits D3's dropped `_topClear`, though no run
+isolates that link. These are research numbers from probe builds; Batch B's own A/B (PROPOSAL Q2's g >= 1.10 on the
+mixed 4:1 stream) remains the shipping gate. PROPOSAL-roaring-search.md section 8 holds the Q-ids.

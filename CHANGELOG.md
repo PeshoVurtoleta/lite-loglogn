@@ -8,6 +8,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Dev-only: `npm run alloc:report` (REPORTED, never a gate).** `test/tools/alloc-report.mjs` and six drivers `test/tools/alloc-{ctl,roar,veb,xft,yft,sb}.mjs` run `allocation-diff --zero` on a must-allocate control and the five members; `test/AllocReport.test.js` (39 tests) gates its verdict judge against a fake bin. Not shipped; `LogLogN.js` is unchanged.
 - **Demo (repo-only; `demo/` is not in the tarball).** A visualizer page for all five members
   (`demo/visuals.html` + `renderers.mjs`, engine `Visualize.mjs`, `witness-data.mjs`, a loopback
   `serve.mjs`, `Demo.test.mjs` + `_demo-alloc-child.mjs`). Live ns/op is labelled live and

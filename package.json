@@ -39,6 +39,7 @@
     "inline-budget-diff": "node test/tools/lu-pair.mjs inlining-budget-diff",
     "deopt-diff": "node test/tools/lu-pair.mjs deopt-diff",
     "ic-diff": "node test/tools/lu-pair.mjs ic-diff",
+    "alloc:report": "node test/tools/alloc-report.mjs",
     "gates:bytecode": "node test/tools/bytecode-gate.mjs",
     "test:liteutils": "node --test test/gates/LiteUtilsSelfTest.test.mjs test/gates/BytecodeGate.test.mjs",
     "test:demo": "node --expose-gc --test demo/Demo.test.mjs",

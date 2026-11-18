@@ -340,28 +340,30 @@ export function roaringLayout(U, mP, pb) {
     return { C, pagedMeta, paged: pagedMeta < 11 * C, meta: pagedMeta < 11 * C ? pagedMeta : 11 * C };
 }
 
-/** C-3: byteLength = K + metadata + 130 maxSmall + 8,456 (maxLarge + 1) + 2 maxLarge. */
+/** C-3: byteLength = K + metadata + 130 maxSmall + 8,522 (maxLarge + 1) + 2 maxLarge. */
 export function roaringBytes(U, mS, mL, mP, pb) {
-    return K_R + roaringLayout(U, mP, pb).meta + 130 * mS + 8456 * (mL + 1) + 2 * mL;
+    return K_R + roaringLayout(U, mP, pb).meta + 130 * mS + 8522 * (mL + 1) + 2 * mL;
 }
 
 // [U, maxSmall, maxLarge, maxPages, pageBits, bytes, paged]; bytes and paged are hand-computed
 // from C-3 / C-5 (the six PLAN-G6 A-1 values are quoted; the other four by hand, see the notes):
 //  2^32 (0,1,255): paged metadata 11*256*256+2*256+4*255+2 = 722,430 >= 720,896 = 11 C -> direct.
 //  tie U 184,942,592 (C 2,822, dirLen 12) (0,1,10): paged 11*11*256+24+40+2 = 31,042 == 11 C -> direct (strict <).
-//  2^16 default: C 1, direct 11 + 8,460 + 133,120 + 8,456*257 + 512 = 2,315,295.
+//  2^16 default: C 1, direct 11 + 8,460 + 133,120 + 8,522*257 + 512 = 2,332,257.
 //  2^32 (0,1,1000,pb6): dirLen 1,024, paged 11*1001*64+2,048+4,000+2 = 710,754 < 720,896.
+// Batch B (B-B3b): every bytes value = its Batch A value + 66 (maxLarge + 1) (2 x (2^5 + 1) B `_lLut` per large
+// slot, T = 5): default maxLarge 256 +16,962, maxLarge 1 +132; the layout (paged) column does not move.
 export const ROWS_R = [
-    [2 ** 32, 1024, 256, undefined, 8, 3036180, false, '2^32', 'defaults (1024, 256, all, 8)'],
-    [2 ** 32, 0, 1, undefined, 8, 746270, false, '2^32', '(0, 1, all, 8)'],
-    [2 ** 32, 0, 1, 1, 8, 31524, true, '2^32', '(0, 1, 1, 8)'],
-    [2 ** 32, 0, 1, 254, 8, 744984, true, '2^32', '(0, 1, 254, 8)'],
-    [2 ** 32, 0, 1, 255, 8, 746270, false, '2^32', '(0, 1, 255, 8)'],
-    [2 ** 25, 0, 1, 1, 8, 31006, false, '2^25', '(0, 1, 1, 8)'],
-    [2 ** 26, 0, 1, 1, 8, 31020, true, '2^26', '(0, 1, 1, 8)'],
-    [184942592, 0, 1, 10, 8, 56416, false, '184,942,592', '(0, 1, 10, 8)'],
-    [2 ** 16, 1024, 256, undefined, 8, 2315295, false, '2^16', 'defaults (1024, 256, all, 8)'],
-    [2 ** 32, 0, 1, 1000, 6, 736128, true, '2^32', '(0, 1, 1000, 6)'],
+    [2 ** 32, 1024, 256, undefined, 8, 3053142, false, '2^32', 'defaults (1024, 256, all, 8)'],
+    [2 ** 32, 0, 1, undefined, 8, 746402, false, '2^32', '(0, 1, all, 8)'],
+    [2 ** 32, 0, 1, 1, 8, 31656, true, '2^32', '(0, 1, 1, 8)'],
+    [2 ** 32, 0, 1, 254, 8, 745116, true, '2^32', '(0, 1, 254, 8)'],
+    [2 ** 32, 0, 1, 255, 8, 746402, false, '2^32', '(0, 1, 255, 8)'],
+    [2 ** 25, 0, 1, 1, 8, 31138, false, '2^25', '(0, 1, 1, 8)'],
+    [2 ** 26, 0, 1, 1, 8, 31152, true, '2^26', '(0, 1, 1, 8)'],
+    [184942592, 0, 1, 10, 8, 56548, false, '184,942,592', '(0, 1, 10, 8)'],
+    [2 ** 16, 1024, 256, undefined, 8, 2332257, false, '2^16', 'defaults (1024, 256, all, 8)'],
+    [2 ** 32, 0, 1, 1000, 6, 736260, true, '2^32', '(0, 1, 1000, 6)'],
 ];
 
 /** The lines from `### RoaringSet` (exact line) to the next `## ` / `### ` heading; null if absent. */
@@ -378,7 +380,7 @@ export function roaringSection(text) {
 }
 
 /** The README / llms layout formulas, after whitespace collapse (SPEC C-3 / C-5). */
-export const FORMULA_R = ['8,460 + 11 C + 130 maxSmall + 8,456 (maxLarge + 1) + 2 maxLarge', '11 (maxPages + 1) 2^pageBits + 2 ceil(C / 2^pageBits) + 4 maxPages + 2 < 11 C',
+export const FORMULA_R = ['8,460 + 11 C + 130 maxSmall + 8,522 (maxLarge + 1) + 2 maxLarge', '11 (maxPages + 1) 2^pageBits + 2 ceil(C / 2^pageBits) + 4 maxPages + 2 < 11 C',
     'paged replaces 11 C by 11 (maxPages + 1) 2^pageBits + 2 ceil(C / 2^pageBits) + 4 maxPages + 2'];
 
 /** Layout-cell notes the docs may carry, per row tag (derived from the rule: paged meta P vs direct table D = 11 C). */
@@ -427,7 +429,7 @@ export function roaringSpaceProblems(text, rows = ROWS_R, opts = {}) {
     const flat = sec.replace(/\s+/g, ' ');
     for (const f of FORMULA_R) { const c = clauseCount(flat, f); if (c !== 1) bad.push(c + ' copies of formula fragment: ' + f); }
     for (const [f, n] of STEMS_R) { const c = tokCount(flat, f); if (c !== n) bad.push(c + ' (want ' + n + ') of formula stem: ' + f); }
-    // the default pools' share of the 2^32 default row (no layout part): 130*1024 + 8,456*257 + 2*256
+    // the default pools' share of the 2^32 default row (no layout part): 130*1024 + 8,522*257 + 2*256
     const pf = 'default pools alone are ' + pools + ' B';
     if (tokCount(flat, pf) !== 1) bad.push('want exactly one "' + pf + '"');
     const df = 'the 2^32 default row minus ' + commas(K_R) + ' minus the direct table 11 C = ' + commas(11 * 65536);
@@ -529,7 +531,7 @@ export function dtsProblems(text) {
     const flat = blk.replace(/\n\s*\* ?/g, ' ').replace(/\s+/g, ' ');
     const bad = [];
     for (const f of [FORMULA_R[0], FORMULA_R[2]]) { const c = clauseCount(flat, f); if (c !== 1) bad.push(c + ' clause copies of: ' + f); }
-    for (const f of ['C = ceil(U / 65536)', 'Examples (U = 2^32): default pools, direct 3,036,180; maxSmall 0 / maxLarge 1, direct 746,270, paged maxPages 1 31,524', 'DIRECT (11 B per chunk)', '11 B per row']) {
+    for (const f of ['C = ceil(U / 65536)', 'Examples (U = 2^32): default pools, direct 3,053,142; maxSmall 0 / maxLarge 1, direct 746,402, paged maxPages 1 31,656', 'DIRECT (11 B per chunk)', '11 B per row']) {
         const c = tokCount(flat, f);
         if (c !== 1) bad.push(c + ' copies of: ' + f);
     }
@@ -552,8 +554,8 @@ const NOTE_R = { '184,942,592': ' (tie: 31,042 is not < 31,042)', '2^32|255': ' 
 const rowLine = (r) => '| ' + r[7] + ' | ' + r[8] + ' | ' + (r[6] ? 'paged' : 'direct') +
     (NOTE_R[r[7]] || (r[3] === 255 ? NOTE_R['2^32|255'] : '')) + ' | ' + commas(r[5]) + ' B |';
 const GOOD_R = '## API reference\n\n### vEBTree\n\nx\n\n### RoaringSet\n\n' +
-    '    s.paged;                                      // false\n    s.byteLength;                                 // 3036180\n\n' +
-    'direct = 8,460 + 11 C + 130 maxSmall + 8,456\n(maxLarge + 1) + 2 maxLarge; paged replaces 11 C by 11 (maxPages + 1) 2^pageBits\n+ 2 ceil(C / 2^pageBits) + 4 maxPages + 2; paged: 11 (maxPages + 1) 2^pageBits\n+ 2 ceil(C / 2^pageBits) + 4 maxPages + 2 < 11 C. C = ceil(U / 65536).\n\n' +
+    '    s.paged;                                      // false\n    s.byteLength;                                 // 3053142\n\n' +
+    'direct = 8,460 + 11 C + 130 maxSmall + 8,522\n(maxLarge + 1) + 2 maxLarge; paged replaces 11 C by 11 (maxPages + 1) 2^pageBits\n+ 2 ceil(C / 2^pageBits) + 4 maxPages + 2; paged: 11 (maxPages + 1) 2^pageBits\n+ 2 ceil(C / 2^pageBits) + 4 maxPages + 2 < 11 C. C = ceil(U / 65536).\n\n' +
     '| U | cfg | layout | byteLength |\n| --- | --- | --- | --- |\n' + ROWS_R.map(rowLine).join('\n') +
     '\n\nThe default pools alone are ' + commas(ROWS_R[0][5] - K_R - 11 * 65536) + ' B (DETERMINISTIC: the 2^32 default row minus 8,460 minus the direct table 11 C = 720,896).\n\n### Next\n\nunrelated 999\n';
 const rsp = (t) => roaringSpaceProblems(t, ROWS_R, { snippet: true });
@@ -561,7 +563,7 @@ const rsp = (t) => roaringSpaceProblems(t, ROWS_R, { snippet: true });
 test('DocSync fixtures (R): the good section passes', () => {
     assert.deepEqual(rsp(GOOD_R), []);
     assert.deepEqual(staleRHits(GOOD_R), []);
-    assert.equal(ROWS_R[0][5] - K_R - 11 * 65536, 2306824); // 130*1024 + 8,456*257 + 2*256, by hand
+    assert.equal(ROWS_R[0][5] - K_R - 11 * 65536, 2323786); // 130*1024 + 8,522*257 + 2*256, by hand
     // llms-style tie note is accepted too
     assert.deepEqual(rsp(GOOD_R.replace('(tie: 31,042 is not < 31,042)', '(tie, strict <)')), []);
     // the snippet is only required when asked for (README has none)
@@ -570,8 +572,8 @@ test('DocSync fixtures (R): the good section passes', () => {
 });
 
 // [class, name, from, to] over GOOD_R: a = substring / prefix / longer formula, b = digit-extended, c = duplicated / stale copy beside
-const ROW26 = '| 2^26 | (0, 1, 1, 8) | paged | 31,020 B |';
-const FORM1 = 'direct = 8,460 + 11 C + 130 maxSmall + 8,456\n(maxLarge + 1) + 2 maxLarge;';
+const ROW26 = '| 2^26 | (0, 1, 1, 8) | paged | 31,152 B |';
+const FORM1 = 'direct = 8,460 + 11 C + 130 maxSmall + 8,522\n(maxLarge + 1) + 2 maxLarge;';
 const FORM2 = '+ 2 ceil(C / 2^pageBits) + 4 maxPages + 2 < 11 C.';
 const R_HOLES = [
     ['a', 'formula: prefixed word', 'direct = 8,460', 'direct = a8,460'],
@@ -579,34 +581,34 @@ const R_HOLES = [
     ['a', 'formula 2: longer formula', '< 11 C.', '< 11 Cx.'],
     ['a', 'formula 3: longer front', 'paged replaces 11 C by', 'xpaged replaces 11 C by'],
     ['a', 'row: trailing text', ROW26, ROW26 + ' extra'],
-    ['a', 'row: unit word', '31,020 B |', '31,020 Bytes |'],
+    ['a', 'row: unit word', '31,152 B |', '31,152 Bytes |'],
     ['a', 'row: label embedded', '| 2^26 | (0, 1, 1, 8) |', '| 2^265 | (0, 1, 1, 8) |'],
-    ['a', 'snippet: prefix', '// 3036180', '// x3036180'],
+    ['a', 'snippet: prefix', '// 3053142', '// x3053142'],
     ['a', 'pools phrase: longer word', 'default pools alone are', 'default pools alone areX'],
     ['b', 'formula: K digit-extended', 'direct = 8,460', 'direct = 18,460'],
     ['b', 'formula: K comma-extended', 'direct = 8,460', 'direct = 8,4601'],
     ['b', 'formula 3: tail digit-extended', '+ 4 maxPages + 2;', '+ 4 maxPages + 20;'],
     ['b', 'formula 3: tail decimal', '+ 4 maxPages + 2;', '+ 4 maxPages + 2.5;'],
     ['b', 'formula 2: paged iff 111', '; paged: 11 (maxPages + 1)', '; paged: 111 (maxPages + 1)'],
-    ['b', 'row: value digit-extended', '31,020 B |', '31,0201 B |'],
-    ['b', 'row: value decimal', '31,020 B |', '31,020.5 B |'],
-    ['b', 'row: value digit-prefixed', '| 31,524 B |', '| 131,524 B |'],
+    ['b', 'row: value digit-extended', '31,152 B |', '31,1521 B |'],
+    ['b', 'row: value decimal', '31,152 B |', '31,152.5 B |'],
+    ['b', 'row: value digit-prefixed', '| 31,656 B |', '| 131,656 B |'],
     ['b', 'row: tie note digit-extended', '31,042 is not < 31,042', '31,042 is not < 31,0421'],
     ['b', 'row: 722,430 note extended', '722,430 is not', '7722,430 is not'],
-    ['b', 'snippet: 3036180 -> 30361805', '// 3036180', '// 30361805'],
-    ['b', 'snippet: 3036180 -> 13036180', '// 3036180', '// 13036180'],
-    ['b', 'pools figure digit-extended', '2,306,824 B (DETERMINISTIC', '2,306,8241 B (DETERMINISTIC'],
+    ['b', 'snippet: 3053142 -> 30531425', '// 3053142', '// 30531425'],
+    ['b', 'snippet: 3053142 -> 13053142', '// 3053142', '// 13053142'],
+    ['b', 'pools figure digit-extended', '2,323,786 B (DETERMINISTIC', '2,323,7861 B (DETERMINISTIC'],
     ['b', '720,896 digit-extended', '= 720,896)', '= 720,8961)'],
     ['b', '720,896 comma-extended', '= 720,896)', '= 7,20,896)'],
     ['c', 'formula 1 duplicated', FORM1, FORM1 + '\n' + FORM1],
-    ['c', 'stale formula 1 beside the right one', FORM1, 'direct = 8,484 + 11 C + 130 maxSmall + 8,456 (maxLarge + 1) + 2 maxLarge;\n' + FORM1],
+    ['c', 'stale formula 1 beside the right one', FORM1, 'direct = 8,484 + 11 C + 130 maxSmall + 8,522 (maxLarge + 1) + 2 maxLarge;\n' + FORM1],
     ['c', 'formula 2 duplicated', FORM2, FORM2 + '\n' + FORM2],
     ['c', 'stale formula 3 beside the right one', FORM2, FORM2 + '\nOld: paged replaces 11 C by 11 (maxPages + 2) 2^pageBits + 2 ceil(C / 2^pageBits) + 4 maxPages + 3;'],
     ['c', 'row duplicated', ROW26, ROW26 + '\n' + ROW26],
-    ['c', 'stale row beside the right one', ROW26, '| 2^26 | (0, 1, 1, 8) | paged | 31,021 B |\n' + ROW26],
-    ['c', 'snippet duplicated', '    s.byteLength;                                 // 3036180', '    s.byteLength;                                 // 3036180\n    s.byteLength;                                 // 3036180'],
-    ['c', 'snippet stale beside', '    s.byteLength;                                 // 3036180', '    s.byteLength;                                 // 3036181\n    s.byteLength;                                 // 3036180'],
-    ['c', 'pools sentence duplicated', 'The default pools alone', 'The default pools alone are 2,306,824 B (DETERMINISTIC: the 2^32 default row minus 8,460 minus the direct table 11 C = 720,896). The default pools alone'],
+    ['c', 'stale row beside the right one', ROW26, '| 2^26 | (0, 1, 1, 8) | paged | 31,153 B |\n' + ROW26],
+    ['c', 'snippet duplicated', '    s.byteLength;                                 // 3053142', '    s.byteLength;                                 // 3053142\n    s.byteLength;                                 // 3053142'],
+    ['c', 'snippet stale beside', '    s.byteLength;                                 // 3053142', '    s.byteLength;                                 // 3053143\n    s.byteLength;                                 // 3053142'],
+    ['c', 'pools sentence duplicated', 'The default pools alone', 'The default pools alone are 2,323,786 B (DETERMINISTIC: the 2^32 default row minus 8,460 minus the direct table 11 C = 720,896). The default pools alone'],
     ['c', 'stale figure in prose', '### Next', 'Old: 3,036,204 B.\n\n### Next'],
     // r5 blocker 1: a term appended / prepended to a formula clause (anchored at clause edges)
     ['d', 'K clause: leading term', 'direct = 8,460', 'direct = 24 + 8,460'],
@@ -623,9 +625,9 @@ const R_HOLES = [
     ['e', 'long first group', '### Next', 'Old: 1131,604 B.\n\n### Next'],
     ['e', 'DIRECT 12 B per chunk', '### Next', 'DIRECT (12 B per chunk)\n\n### Next'],
     ['e', 'at 12 B per row', '### Next', 'at 12 B per row\n\n### Next'],
-    ['f', 'extra table row (paged)', ROW26, ROW26 + '\n| 2^26 | (0, 1, 2, 8) | paged | 31,020 B |'],
-    ['f', 'extra table row (direct)', ROW26, ROW26 + '\n| 2^26 | (0,1,1,8) | direct | 31,020 B |'],
-    ['f', 'extra table row, key not in ROWS_R', ROW26, ROW26 + '\n| 2^32 | (0, 1, 2, 8) | direct | 746,270 B |'],
+    ['f', 'extra table row (paged)', ROW26, ROW26 + '\n| 2^26 | (0, 1, 2, 8) | paged | 31,152 B |'],
+    ['f', 'extra table row (direct)', ROW26, ROW26 + '\n| 2^26 | (0,1,1,8) | direct | 31,152 B |'],
+    ['f', 'extra table row, key not in ROWS_R', ROW26, ROW26 + '\n| 2^32 | (0, 1, 2, 8) | direct | 746,402 B |'],
     ['g', 'C = ceil(U / 65535)', 'ceil(U / 65536)', 'ceil(U / 65535)'],
     ['g', 'C clause duplicated', 'C = ceil(U / 65536).', 'C = ceil(U / 65536). C = ceil(U / 65536).'],
     ['g', 's.paged -> true', '// false', '// true'],
@@ -643,17 +645,17 @@ test('DocSync fixtures (R): every hole class (substring / digit-extended / dupli
 });
 
 test('DocSync fixtures (R e): every hole class flips the d.ts block check', () => {
-    const D = '/**\n * RoaringSet -- a compressed ordered set over a FIXED universe [0, U), 1 <= U <= 2^32,\n * DIRECT (11 B per chunk) or PAGED (x, 11 B per row). byteLength (direct) =\n * 8,460 + 11 C + 130 maxSmall + 8,456 (maxLarge + 1) + 2 maxLarge, C =\n * ceil(U / 65536); paged replaces 11 C by 11 (maxPages + 1) 2^pageBits +\n * 2 ceil(C / 2^pageBits) + 4 maxPages + 2. Examples (U = 2^32): default pools,\n * direct 3,036,180; maxSmall 0 / maxLarge 1, direct 746,270, paged maxPages 1\n * 31,524.\n */\n';
+    const D = '/**\n * RoaringSet -- a compressed ordered set over a FIXED universe [0, U), 1 <= U <= 2^32,\n * DIRECT (11 B per chunk) or PAGED (x, 11 B per row). byteLength (direct) =\n * 8,460 + 11 C + 130 maxSmall + 8,522 (maxLarge + 1) + 2 maxLarge, C =\n * ceil(U / 65536); paged replaces 11 C by 11 (maxPages + 1) 2^pageBits +\n * 2 ceil(C / 2^pageBits) + 4 maxPages + 2. Examples (U = 2^32): default pools,\n * direct 3,053,142; maxSmall 0 / maxLarge 1, direct 746,402, paged maxPages 1\n * 31,656.\n */\n';
     assert.deepEqual(dtsProblems(D), []);
     const holes = [
-        ['a', 'prefixed', 'direct 746,270', 'direct x746,270'],
-        ['a', 'longer word', '31,524.', '31,524x.'],
-        ['b', 'digit-extended', 'direct 3,036,180;', 'direct 3,036,1805;'],
+        ['a', 'prefixed', 'direct 746,402', 'direct x746,402'],
+        ['a', 'longer word', '31,656.', '31,656x.'],
+        ['b', 'digit-extended', 'direct 3,053,142;', 'direct 3,053,1425;'],
         ['b', 'K digit-extended', ' 8,460 + 11 C', ' 18,460 + 11 C'],
-        ['b', 'decimal', '31,524.', '31,524.5.'],
-        ['c', 'example duplicated', 'direct 746,270,', 'direct 746,270, direct 746,270,'],
+        ['b', 'decimal', '31,656.', '31,656.5.'],
+        ['c', 'example duplicated', 'direct 746,402,', 'direct 746,402, direct 746,402,'],
         ['c', 'stale formula beside', 'ceil(U / 65536);', 'ceil(U / 65536); old 8,484 + 11 C + 130 maxSmall;'],
-        ['c', 'stale +24 value beside', ' 31,524.', ' 31,524. Old: 3,036,204.'],
+        ['c', 'stale +24 value beside', ' 31,656.', ' 31,656. Old: 3,036,204.'],
         ['d', 'K clause: leading term', '(direct) =\n * 8,460', '(direct) = 24 +\n * 8,460'],
         ['d', 'K clause: trailing term', '+ 2 maxLarge, C =', '+ 2 maxLarge + 24, C ='],
         ['d', 'paged clause: tail term', '+ 4 maxPages + 2. Examples', '+ 4 maxPages + 2 + 24. Examples'],
@@ -673,16 +675,16 @@ test('DocSync fixtures (R c, M7): a figure glued to a word is not a figure, a ba
     assert.ok(rsp(GOOD_R.replace('### Next', '.3036204 B\n\n### Next')).length === 0); // dot-glued likewise
 });
 
-test('DocSync fixtures (R c): 2^25 (0,1,1) documented as 31,016 fails', () => {
-    const p = rsp(GOOD_R.replace('31,006 B', '31,016 B'));
+test('DocSync fixtures (R c): 2^25 (0,1,1) documented as 31,148 fails', () => {
+    const p = rsp(GOOD_R.replace('31,138 B', '31,148 B'));
     assert.ok(p.length >= 1);
     assert.match(p[0], /2\^25/);
 });
 
 test('DocSync fixtures (R c): one changed digit, or a +24 (`_q` kept) value, fails', () => {
-    assert.ok(rsp(GOOD_R.replace('3,036,180', '3,036,181')).length >= 1);
-    assert.ok(rsp(GOOD_R.replace('3,036,180', '3,036,204')).length >= 1);
-    assert.ok(rsp(GOOD_R.replace('| 31,524 B', '| 131,524 B')).length >= 1);
+    assert.ok(rsp(GOOD_R.replace('3,053,142', '3,053,143')).length >= 1);
+    assert.ok(rsp(GOOD_R.replace('3,053,142', '3,036,204')).length >= 1);
+    assert.ok(rsp(GOOD_R.replace('| 31,656 B', '| 131,656 B')).length >= 1);
 });
 
 test('DocSync fixtures (R c): a missing section, a renamed heading, or rows after the next heading fail', () => {
@@ -694,8 +696,8 @@ test('DocSync fixtures (R c): a missing section, a renamed heading, or rows afte
 });
 
 test('DocSync fixtures (R c): a row swap (2^25 <-> 2^26 values) fails', () => {
-    const sw = GOOD_R.replace('| 2^25 | (0, 1, 1, 8) | direct | 31,006 B |', '| 2^25 | (0, 1, 1, 8) | direct | 31,020 B |')
-        .replace('| 2^26 | (0, 1, 1, 8) | paged | 31,020 B |', '| 2^26 | (0, 1, 1, 8) | paged | 31,006 B |');
+    const sw = GOOD_R.replace('| 2^25 | (0, 1, 1, 8) | direct | 31,138 B |', '| 2^25 | (0, 1, 1, 8) | direct | 31,152 B |')
+        .replace('| 2^26 | (0, 1, 1, 8) | paged | 31,152 B |', '| 2^26 | (0, 1, 1, 8) | paged | 31,138 B |');
     assert.notEqual(sw, GOOD_R);
     assert.equal(rsp(sw).length, 2);
 });
@@ -708,10 +710,10 @@ test('DocSync fixtures (R c): a layout-word swap fails', () => {
     assert.match(p[0], /layout word direct/);
 });
 
-test('DocSync fixtures (R c): a dropped duplicate-valued row fails (746,270 still appears elsewhere)', () => {
+test('DocSync fixtures (R c): a dropped duplicate-valued row fails (746,402 still appears elsewhere)', () => {
     const dropped = GOOD_R.replace(rowLine(ROWS_R[4]) + '\n', '');
     assert.notEqual(dropped, GOOD_R);
-    assert.ok(dropped.includes('746,270 B'));
+    assert.ok(dropped.includes('746,402 B'));
     const p = rsp(dropped);
     assert.equal(p.length, 2); // the missing row + 9 table rows, want 10
     assert.match(p[0], /\(0, 1, 255, 8\)/);
@@ -720,7 +722,7 @@ test('DocSync fixtures (R c): a dropped duplicate-valued row fails (746,270 stil
 test('DocSync fixtures (R c): a changed formula (8,484, <=, maxPages + 2, 20; digit-extended) or lost pools figure fails', () => {
     assert.ok(rsp(GOOD_R.replace('8,460 + 11 C', '8,484 + 11 C')).length >= 1);
     assert.ok(rsp(GOOD_R.replace('< 11 C', '<= 11 C')).length >= 1);
-    assert.ok(rsp(GOOD_R.replace('2,306,824 B', '2,306,848 B')).length >= 1);
+    assert.ok(rsp(GOOD_R.replace('2,323,786 B', '2,323,810 B')).length >= 1);
     assert.ok(rsp(GOOD_R.replace('by 11 (maxPages + 1)', 'by 11 (maxPages + 2)')).length >= 1);
 });
 
@@ -768,7 +770,7 @@ test('DocSync fixtures (R e): the d.ts block finder rejects an old (+24) block',
 //  - container thresholds: DEMOTE_SMALL / DEMOTE_BITMAP from the module text (data: URL import of a COPY of
 //    LogLogN.js with an export line appended -- the file itself is never edited), the others (64, 4,096, 32 runs,
 //    65,536 keys, 65th / 4,097th key) from dump() kinds while adding / deleting keys;
-//  - byteLength figures and the 11 / 130 / 8,456 / 8,460 coefficients: from real byteLength differences;
+//  - byteLength figures and the 11 / 130 / 8,522 / 8,460 coefficients: from real byteLength differences;
 //  - the llms snippet: replayed on the engine.
 // LOGLOGN_DOCSYNC_ENGINE_TEXT (optional) points ONLY the data: URL text at another file (the oracle-mutant proof).
 // =============================================================================
@@ -828,7 +830,7 @@ export function buildOracle() {
     fact('chunk is 65536 keys: U 65536 and 1 cost the same, 65537 adds one chunk', B(65536, 0, 1) === B(1, 0, 1) && B(65537, 0, 1) - B(65536, 0, 1) === O.perChunk);
     O.perSmall = B(1, 1, 1) - B(1, 0, 1);
     O.perLarge = B(1, 0, 2) - B(1, 0, 1);
-    O.K = B(1, 0, 1) - O.perChunk - O.perLarge - (O.perLarge - 2); // fixed part: 8,460 + 11 C + (8,456 (L + 1) + 2 L) at L = 1
+    O.K = B(1, 0, 1) - O.perChunk - O.perLarge - (O.perLarge - 2); // fixed part: 8,460 + 11 C + (8,522 (L + 1) + 2 L) at L = 1
     // defaults
     const d = B(65536);
     O.defSmall = (d - B(65536, 0)) / O.perSmall;
@@ -997,8 +999,8 @@ test('DocSync (C-26): every knob limit probes at -1 / 0 / +1 on the engine', () 
 });
 
 test('DocSync (C-26): coefficients, defaults and container thresholds are engine facts equal to the SPEC / module constants', () => {
-    assert.deepEqual([ORACLE.perChunk, ORACLE.perSmall, ORACLE.perLarge, ORACLE.K], [11, 130, 8458, 8460]); // SPEC C-3
-    assert.equal(ORACLE.perLarge, 8456 + 2);
+    assert.deepEqual([ORACLE.perChunk, ORACLE.perSmall, ORACLE.perLarge, ORACLE.K], [11, 130, 8524, 8460]); // SPEC C-3
+    assert.equal(ORACLE.perLarge, 8522 + 2);
     assert.deepEqual([ORACLE.defSmall, ORACLE.defLarge, ORACLE.defPageBits], [1024, 256, [8]]); // SPEC C-4
     assert.deepEqual([ORACLE.single.slice(0, 2), ORACLE.small.slice(0, 2), ORACLE.array.slice(0, 2), ORACLE.bitmap[0]], [[1, 1], [2, 64], [65, 4096], 4097]);
     assert.equal(ORACLE.smallRunsMax, 32);
@@ -1006,7 +1008,7 @@ test('DocSync (C-26): coefficients, defaults and container thresholds are engine
     assert.equal(ORACLE.demoteBitmap, MODCONSTS.DEMOTE_BITMAP);
     assert.equal(ORACLE.demoteSmall, MODCONSTS.DEMOTE_SMALL);
     assert.deepEqual([MODCONSTS.DEMOTE_SMALL, MODCONSTS.DEMOTE_BITMAP], [32, 2048]);
-    assert.deepEqual(ORACLE.snip, { paged: false, bytes: 3036180, succ: 70, pred: 5, min: 5, max: 1999999, bytesAfter: 3036180 });
+    assert.deepEqual(ORACLE.snip, { paged: false, bytes: 3053142, succ: 70, pred: 5, min: 5, max: 1999999, bytesAfter: 3053142 });
     assert.equal(ORACLE.snip.bytesAfter, ORACLE.snip.bytes); // pools are preallocated: addRange does not change byteLength
     assert.equal(ORACLE.snip.bytes, ROWS_R[0][5]);
     assert.equal(ORACLE.snip.paged, ROWS_R[0][6]);

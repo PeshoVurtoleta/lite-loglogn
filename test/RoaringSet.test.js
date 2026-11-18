@@ -4,7 +4,8 @@
  *
  * Written FROM THE ASSERTIONS (an oracle independent of the engine): expected values are the PROPOSAL
  * section 1 / SPEC C-3, C-4 texts and the byteLength figures of A-4 (8,460 + 11 C + 130 maxSmall +
- * 8,456 (maxLarge + 1) + 2 maxLarge, C = ceil(U / 65536)); the throw-site states are built from the
+ * 8,522 (maxLarge + 1) + 2 maxLarge, C = ceil(U / 65536); 8,522 = 8,456 + the Batch B 66 B `_lLut` row,
+ * T = 5); the throw-site states are built from the
  * documented container rules, never read out of the engine.
  *
  * The oracle itself lives in test/helpers/roaringFuzz.mjs (ownedSnapshot, A3_CASES, runA3Case,
@@ -82,13 +83,14 @@ test('RoaringSet A-4: maxSmall 65536 / -1 / 1.5 and maxLarge 0 / 65535 throw the
     assert.doesNotThrow(() => new RoaringSet(65536, 0, 65534));
 });
 
-test('RoaringSet A-4: byteLength (2^32,1024,256) 3,036,180; (2^32,0,1) 746,270; (2^16,1024,256) 2,315,295; (1,0,1) 25,385', () => {
-    assert.equal(new RoaringSet(4294967296, 1024, 256).byteLength, 3036180);
-    assert.equal(new RoaringSet(4294967296, 0, 1).byteLength, 746270);
-    assert.equal(new RoaringSet(65536, 1024, 256).byteLength, 2315295);
-    assert.equal(new RoaringSet(1, 0, 1).byteLength, 25385);
+test('RoaringSet A-4: byteLength (2^32,1024,256) 3,053,142; (2^32,0,1) 746,402; (2^16,1024,256) 2,332,257; (1,0,1) 25,517', () => {
+    // Batch B: the Batch A values + 66 (maxLarge + 1) (2 x (2^5 + 1) B `_lLut` per large slot)
+    assert.equal(new RoaringSet(4294967296, 1024, 256).byteLength, 3053142);
+    assert.equal(new RoaringSet(4294967296, 0, 1).byteLength, 746402);
+    assert.equal(new RoaringSet(65536, 1024, 256).byteLength, 2332257);
+    assert.equal(new RoaringSet(1, 0, 1).byteLength, 25517);
     // cross-check against the closed form of C-3, computed here (not read from the engine)
-    const form = (U, s, l) => 8460 + 11 * Math.ceil(U / 65536) + 130 * s + 8456 * (l + 1) + 2 * l;
+    const form = (U, s, l) => 8460 + 11 * Math.ceil(U / 65536) + 130 * s + 8522 * (l + 1) + 2 * l;
     for (const [U, s, l] of [[4294967296, 1024, 256], [4294967296, 0, 1], [65536, 1024, 256], [1, 0, 1], [200001, 8, 8]]) {
         assert.equal(new RoaringSet(U, s, l).byteLength, form(U, s, l), 'U=' + U + ' ' + s + ' ' + l);
     }
@@ -99,7 +101,7 @@ test('RoaringSet A-4: universe, size, paged, defaults', () => {
     assert.equal(s.universe, 100000);
     assert.equal(s.size, 0);
     assert.equal(s.paged, false);
-    assert.equal(s.byteLength, 8460 + 11 * 2 + 130 * 1024 + 8456 * 257 + 2 * 256, 'defaults maxSmall 1024, maxLarge 256');
+    assert.equal(s.byteLength, 8460 + 11 * 2 + 130 * 1024 + 8522 * 257 + 2 * 256, 'defaults maxSmall 1024, maxLarge 256');
 });
 
 test('RoaringSet A-4: dump() kind names, paged false, snapshot independent of later mutation', () => {

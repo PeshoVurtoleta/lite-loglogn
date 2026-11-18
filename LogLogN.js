@@ -1984,6 +1984,15 @@ export class vEBTree {
 const DEMOTE_SMALL = 32;
 /** Hysteresis: a bitmap becomes an array when a delete leaves 2,048 keys (promote stays at 4,097). */
 const DEMOTE_BITMAP = 2048;
+/**
+ * Offset LUT of every array container (the only knob): bucket u = key >>> LUT_SH (the key's top LUT_T bits);
+ * `_lLut[s * LUT_S + u]` = the number of keys of the array in large slot s whose bucket is < u, u = 0..LUT_N
+ * (entry 0 = 0, entry LUT_N = len). A kind-2 search reads entries u, u + 1 and searches only that bucket.
+ */
+const LUT_T = 5;
+const LUT_SH = 16 - LUT_T;
+const LUT_N = 1 << LUT_T;
+const LUT_S = LUT_N + 1;
 
 /**
  * Cold. Throws RangeError when a container pool is exhausted on add(),
@@ -2074,11 +2083,12 @@ function throwRRange(lo, hi, u) {
  * at construction; `paged` reports it. Per-chunk metadata is read through a
  * row m = `_mi(c)` (direct: the row is the chunk; paged: `_dir` maps the
  * chunk's page). byteLength (direct) =
- * 8,460 + 11 C + 130 maxSmall + 8,456 (maxLarge + 1) + 2 maxLarge, C =
- * ceil(U / 65536); paged replaces 11 C by 11 (maxPages + 1) 2^pageBits +
+ * 8,460 + 11 C + 130 maxSmall + 8,522 (maxLarge + 1) + 2 maxLarge, C =
+ * ceil(U / 65536) (8,522 = an 8 KB slab + 264 B summary + 2 LUT_S B offset
+ * LUT per large slot); paged replaces 11 C by 11 (maxPages + 1) 2^pageBits +
  * 2 ceil(C / 2^pageBits) + 4 maxPages + 2. Examples (U = 2^32): default pools,
- * direct 3,036,180; maxSmall 0 / maxLarge 1, direct 746,270, paged maxPages 1
- * 31,524.
+ * direct 3,053,142; maxSmall 0 / maxLarge 1, direct 746,402, paged maxPages 1
+ * 31,656.
  *
  * Hot methods (has / add / delete / successor / predecessor / min / max)
  * allocate 0 bytes for keys < 2^30; a returned key >= 2^31 (>= 2^30 on a
@@ -2169,6 +2179,9 @@ export class RoaringSet {
         this._lTop = maxLarge;
         for (let i = 0; i < maxLarge; i++) this._lFree[i] = maxLarge - 1 - i;
         this._conv = maxLarge;
+        // offset LUT, LUT_S Uint16 per large slot (the _conv spare included); valid only while the slot holds an
+        // array container (built at every entry into kind 2, kept by add / delete in place, dead after an exit)
+        this._lLut = new Uint16Array(totalLarge * LUT_S);
     }
 
     get size() { return this._size; }
@@ -2176,7 +2189,7 @@ export class RoaringSet {
     /** True iff the chunk metadata is paged (fixed at construction by the constructor's layout rule). */
     get paged() { return this._pSh !== 0; }
     /**
-     * Bytes of every typed array owned: direct 8,460 + 11 C + 130 maxSmall + 8,456 (maxLarge + 1) + 2 maxLarge;
+     * Bytes of every typed array owned: direct 8,460 + 11 C + 130 maxSmall + 8,522 (maxLarge + 1) + 2 maxLarge;
      * paged replaces 11 C by 11 (maxPages + 1) 2^pageBits + 2 ceil(C / 2^pageBits) + 4 maxPages + 2.
      */
     get byteLength() {
@@ -2185,7 +2198,7 @@ export class RoaringSet {
             this._cMin.byteLength + this._cMax.byteLength + this._sData.byteLength +
             this._sFree.byteLength + this._lU16.byteLength + this._bSum.byteLength +
             this._lFree.byteLength +
-            this._dir.byteLength + this._pLive.byteLength + this._pFree.byteLength;
+            this._dir.byteLength + this._pLive.byteLength + this._pFree.byteLength + this._lLut.byteLength;
     }
 
     /**
@@ -2429,6 +2442,27 @@ export class RoaringSet {
         return b + ((arr[base + b] - lo) >>> 31);
     }
 
+    /**
+     * Hot helper. Lower bound of lo in the array container of large slot s (its rank in [0, len]): the offset LUT
+     * bounds the window to lo's bucket [b, b + w), then the _lb16 loop runs inside it. An empty bucket returns b
+     * (b may be len, where the slab holds a stale key).
+     */
+    _lbArr(s, lo) {
+        const lut = this._lLut;
+        const q = s * LUT_S + (lo >>> LUT_SH);
+        let b = lut[q];
+        let w = lut[q + 1] - b;
+        if (w === 0) return b;
+        const arr = this._lU16;
+        const base = s << 12;
+        while (w > 1) {
+            const h = w >>> 1;
+            b += ((arr[base + b + h] - lo) >> 31) & h;
+            w -= h;
+        }
+        return b + ((arr[base + b] - lo) >>> 31);
+    }
+
     _lbRun(u16, base, nRuns, lo) {
         let l = 0;
         let h = nRuns;
@@ -2578,17 +2612,20 @@ export class RoaringSet {
         const lo = x & 0xFFFF;
         const slot = this._slot[m];
         if (k === 7) return slot === lo;
-        if (k === 1) {
-            const len = this._card[m] + 1;
-            const base = slot << 6;
-            const j = this._lb16(this._sData, base, len, lo);
-            return j < len && this._sData[base + j] === lo;
-        }
-        if (k === 2) {
-            const len = this._card[m] + 1;
-            const base = slot << 12;
-            const j = this._lb16(this._lU16, base, len, lo);
-            return j < len && this._lU16[base + j] === lo;
+        if (k <= 2) {
+            let arr = this._sData;
+            let p = slot << 6;
+            let w = this._card[m] + 1;
+            if (k === 2) {
+                const q = slot * LUT_S + (lo >>> LUT_SH);
+                p = this._lLut[q];
+                w = this._lLut[q + 1] - p;
+                if (w === 0) return false;
+                arr = this._lU16;
+                p += slot << 12;
+            }
+            const r = this._lb16(arr, p, w, lo);
+            return r < w && arr[p + r] === lo;
         }
         if (k === 3) {
             return (this._lU32[(slot << 11) + (lo >>> 5)] & (1 << (lo & 31))) !== 0;
@@ -2641,11 +2678,13 @@ export class RoaringSet {
             const len = this._card[m] + 1;
             const base = slot << 12;
             const lU16 = this._lU16;
-            const j = this._lb16(lU16, base, len, lo);
+            const j = this._lbArr(slot, lo);
             if (j < len && lU16[base + j] === lo) return this;
             if (len < 4096) {
                 lU16.copyWithin(base + j + 1, base + j, base + len);
                 lU16[base + j] = lo;
+                const lLut = this._lLut;
+                for (let u = slot * LUT_S + (lo >>> LUT_SH) + 1, e = slot * LUT_S + LUT_N; u <= e; u++) lLut[u]++;
                 this._card[m] = len;
                 if (j === 0) this._cMin[m] = lo;
                 else if (j === len) this._cMax[m] = lo;
@@ -2707,7 +2746,7 @@ export class RoaringSet {
             const len = this._card[m] + 1;
             const base = slot << 12;
             const lU16 = this._lU16;
-            const j = this._lb16(lU16, base, len, lo);
+            const j = this._lbArr(slot, lo);
             if (j >= len || lU16[base + j] !== lo) return false;
             if (len === 2) {
                 this._toSingle(m, 2, slot, lU16[base + 1 - j]);
@@ -2716,6 +2755,8 @@ export class RoaringSet {
             } else {
                 lU16.copyWithin(base + j, base + j + 1, base + len);
                 this._card[m] = len - 2;
+                const lLut = this._lLut;
+                for (let u = slot * LUT_S + (lo >>> LUT_SH) + 1, e = slot * LUT_S + LUT_N; u <= e; u++) lLut[u]--;
                 if (j === 0) this._cMin[m] = lU16[base];
                 else if (j === len - 1) this._cMax[m] = lU16[base + len - 2];
             }
@@ -2760,9 +2801,8 @@ export class RoaringSet {
                 const j = this._lb16(this._sData, base, len, lo);
                 return ((c << 16) | this._sData[base + j]) >>> 0;
             } else if (k === 2) {
-                const len = this._card[m] + 1;
                 const base = slot << 12;
-                const j = this._lb16(this._lU16, base, len, lo);
+                const j = this._lbArr(slot, lo);
                 return ((c << 16) | this._lU16[base + j]) >>> 0;
             } else if (k === 3) {
                 const b = this._bmpNextGEQ(slot, lo);
@@ -2802,9 +2842,8 @@ export class RoaringSet {
                 if (this._sData[base + j] === lo) return ((c << 16) | lo) >>> 0;
                 return ((c << 16) | this._sData[base + j - 1]) >>> 0;
             } else if (k === 2) {
-                const len = this._card[m] + 1;
                 const base = slot << 12;
-                const j = this._lb16(this._lU16, base, len, lo);
+                const j = this._lbArr(slot, lo);
                 if (this._lU16[base + j] === lo) return ((c << 16) | lo) >>> 0;
                 return ((c << 16) | this._lU16[base + j - 1]) >>> 0;
             } else if (k === 3) {
@@ -2878,6 +2917,24 @@ export class RoaringSet {
         this._conv = mL;
     }
 
+    /**
+     * Cold. Builds the offset LUT of large slot s from its n sorted array keys (_lU16[(s << 12) + i], i < n) in
+     * one pass: entry u = the number of keys whose bucket (key >>> LUT_SH) is < u, u = 0..LUT_N.
+     */
+    _lutBuild(s, n) {
+        const lut = this._lLut;
+        const arr = this._lU16;
+        const q = s * LUT_S;
+        const base = s << 12;
+        let i = 0;
+        lut[q] = 0;
+        for (let u = 1; u <= LUT_N; u++) {
+            const lim = u << LUT_SH;
+            while (i < n && arr[base + i] < lim) i++;
+            lut[q + u] = i;
+        }
+    }
+
     /** Cold-ish. SINGLE (`old`) + a new key `lo` -> a 2-key small array, else a 2-key full array; fails closed first. */
     _promoteSingle(m, old, lo) {
         const a = old < lo ? old : lo;
@@ -2893,6 +2950,7 @@ export class RoaringSet {
             this._lU16[s << 12] = a;
             this._lU16[(s << 12) + 1] = b;
             this._kind[m] = 2;
+            this._lutBuild(s, 2);
             this._slot[m] = s;
         } else {
             throwRPool('small/large', this._maxS + this._maxL);
@@ -2928,6 +2986,7 @@ export class RoaringSet {
         this._sFree[this._sTop++] = slot;
         this._kind[m] = 2;
         this._slot[m] = lSlot;
+        this._lutBuild(lSlot, 65);
         this._card[m] = 64;
         if (j === 0) this._cMin[m] = lo;
         else if (j === 64) this._cMax[m] = lo;
@@ -3032,6 +3091,7 @@ export class RoaringSet {
                 }
             }
         }
+        this._lutBuild(dst, out);
         this._slot[m] = dst;
         this._conv = slot;
         this._kind[m] = 2;
@@ -3231,6 +3291,7 @@ export class RoaringSet {
                     this._conv = slot;
                     this._kind[m] = 2;
                     this._runs[m] = 0;
+                    this._lutBuild(dst, out);
                 }
             }
         }
@@ -4128,6 +4189,7 @@ export class RoaringSet {
                 this._conv = c0 === 2 ? slot : this._rangeTakeL();
                 if (c0 === 1) this._sFree[this._sTop++] = slot;
                 this._slot[m] = s;
+                if (k1 === 2) this._lutBuild(s, o);
             }
         }
         this._kind[m] = k1;

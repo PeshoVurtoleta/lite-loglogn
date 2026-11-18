@@ -638,22 +638,22 @@ Limits and failure modes:
 
 Layout. The chunk table is DIRECT (11 B per chunk) or PAGED (a directory plus pooled 2^pageBits-row pages at 11 B per row, page 0 a shared zero page), chosen once at construction. It is paged only when the paged table is STRICTLY smaller than the direct one: 11 (maxPages + 1) 2^pageBits + 2 ceil(C / 2^pageBits) + 4 maxPages + 2 < 11 C. The default constructor is direct at every U.
 
-`byteLength` (exact; direct = 8,460 + 11 C + 130 maxSmall + 8,456 (maxLarge + 1) + 2 maxLarge; paged replaces 11 C by 11 (maxPages + 1) 2^pageBits + 2 ceil(C / 2^pageBits) + 4 maxPages + 2; DETERMINISTIC, gated against the engine in test/DocSync.test.js). Columns: U, then `maxSmall, maxLarge, maxPages, pageBits`:
+`byteLength` (exact; direct = 8,460 + 11 C + 130 maxSmall + 8,522 (maxLarge + 1) + 2 maxLarge; paged replaces 11 C by 11 (maxPages + 1) 2^pageBits + 2 ceil(C / 2^pageBits) + 4 maxPages + 2; DETERMINISTIC, gated against the engine in test/DocSync.test.js). Columns: U, then `maxSmall, maxLarge, maxPages, pageBits`:
 
 | U | (maxSmall, maxLarge, maxPages, pageBits) | layout | byteLength |
 | --- | --- | --- | --- |
-| 2^16 | defaults (1024, 256, all, 8) | direct | 2,315,295 B |
-| 2^25 | (0, 1, 1, 8) | direct | 31,006 B |
-| 2^26 | (0, 1, 1, 8) | paged | 31,020 B |
-| 184,942,592 | (0, 1, 10, 8) | direct (tie: 31,042 is not < 31,042) | 56,416 B |
-| 2^32 | defaults (1024, 256, all, 8) | direct | 3,036,180 B |
-| 2^32 | (0, 1, all, 8) | direct | 746,270 B |
-| 2^32 | (0, 1, 1, 8) | paged | 31,524 B |
-| 2^32 | (0, 1, 254, 8) | paged | 744,984 B |
-| 2^32 | (0, 1, 255, 8) | direct (722,430 is not < 720,896) | 746,270 B |
-| 2^32 | (0, 1, 1000, 6) | paged | 736,128 B |
+| 2^16 | defaults (1024, 256, all, 8) | direct | 2,332,257 B |
+| 2^25 | (0, 1, 1, 8) | direct | 31,138 B |
+| 2^26 | (0, 1, 1, 8) | paged | 31,152 B |
+| 184,942,592 | (0, 1, 10, 8) | direct (tie: 31,042 is not < 31,042) | 56,548 B |
+| 2^32 | defaults (1024, 256, all, 8) | direct | 3,053,142 B |
+| 2^32 | (0, 1, all, 8) | direct | 746,402 B |
+| 2^32 | (0, 1, 1, 8) | paged | 31,656 B |
+| 2^32 | (0, 1, 254, 8) | paged | 745,116 B |
+| 2^32 | (0, 1, 255, 8) | direct (722,430 is not < 720,896) | 746,402 B |
+| 2^32 | (0, 1, 1000, 6) | paged | 736,260 B |
 
-The empty floor is a pool-sizing choice, not a layout one: at U = 2^32 the default pools alone are 2,306,824 B (DETERMINISTIC: the 2^32 default row minus 8,460 minus the direct table 11 C = 720,896). For clustered ingestion prefer `addRange` for each run of consecutive keys, or call `runOptimize()` at a chunk boundary. Timing for RoaringSet is REPORTED only: the one `npm run witness:roar` run is in the REPORTED witness:roar block below; this reference quotes none.
+The empty floor is a pool-sizing choice, not a layout one: at U = 2^32 the default pools alone are 2,323,786 B (DETERMINISTIC: the 2^32 default row minus 8,460 minus the direct table 11 C = 720,896). For clustered ingestion prefer `addRange` for each run of consecutive keys, or call `runOptimize()` at a chunk boundary. Timing for RoaringSet is REPORTED only: the one `npm run witness:roar` run is in the REPORTED witness:roar block below; this reference quotes none.
 
 ## The roster
 

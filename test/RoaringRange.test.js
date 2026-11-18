@@ -40,6 +40,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseSeed } from './helpers/seed.mjs';
 import { RoaringSet } from '../LogLogN.js';
+import { checkLut } from './helpers/roaringLut.mjs';
 import { forcePagedSource, expectPaged, snap } from './helpers/roaringPagedFuzz.mjs';
 
 if (typeof RoaringSet.prototype.addRange !== 'function') {
@@ -132,6 +133,8 @@ const pop32 = (v) => {
 };
 function wbError(r, flags, wBase) {
     WB.checks++;
+    const lutE = checkLut(r);                                          // B-B2: the offset LUT of every array chunk, first
+    if (lutE) return lutE;
     const c0 = flags ? wBase / 65536 : 0, c1 = flags ? Math.ceil((wBase + flags.length) / 65536) : 0;
     let total = 0;
     const live = new Set();

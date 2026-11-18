@@ -182,6 +182,7 @@
 
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { readFileSync } from 'node:fs';
+import { checkLut } from './helpers/roaringLut.mjs';
 
 // Method constants: NS_K / NS_W / NS_MAX_EXCESS are torture.mjs's (the caller
 // checks ===); the rest are alloc-harness r2's per-lane budgets.
@@ -875,6 +876,8 @@ function makeMeasure(lib) {
         const L = l.sc.ops.length;
         for (let i = 0; i < L; i++) {
             l.step(0);
+            const lutE = checkLut(l.set);                                   // B-B2: offset LUT per step (cold, outside any GC window)
+            if (lutE) return { seen: [], missing: [lutE], back: false };
             const cur = kindsOf(l.set, l.chunks);
             for (let j = 0; j < cur.length; j++) if (cur[j] !== prev[j]) seen.add(prev[j] + '>' + cur[j]);
             prev = cur;
@@ -894,7 +897,11 @@ function makeMeasure(lib) {
         if (l.group === 'range') return rangeWork(l);
         const trace = new Float64Array(L);
         const before = SINK[0];
-        for (let p = 0; p < L; p++) { l.step(0); trace[p] = set.size; }
+        for (let p = 0; p < L; p++) {
+            l.step(0); trace[p] = set.size;
+            const lutE = checkLut(set);                                     // B-B2: offset LUT per step (cold check, not measured)
+            if (lutE) return { ok: false, reason: lutE + ' (step ' + p + ')' };
+        }
         const got = (SINK[0] - before) | 0;
         if (l.step.st[0] !== 0 || set.size !== s0) return { ok: false, reason: 'step replay did not restore the cycle' };
         let want = 0, hits = 0, lo = s0, hi = s0, r0 = 0, varied = false;
@@ -941,7 +948,11 @@ function makeMeasure(lib) {
     function setopWork(l) {
         const L = l.sc.ops.length;
         const before = SINK[0];
-        for (let p = 0; p < L; p++) l.step(0);
+        for (let p = 0; p < L; p++) {
+            l.step(0);
+            const lutE = checkLut(l.set) || (l.other ? checkLut(l.other) : null);              // B-B2: offset LUT per step (cold check, not measured)
+            if (lutE) return { ok: false, reason: lutE + ' (step ' + p + ')' };
+        }
         const got = (SINK[0] - before) | 0;
         if (l.step.st[0] !== 0 || l.set.size !== l.size0) return { ok: false, reason: 'step replay did not restore the cycle' };
         const A = new Set(l.model.a), B = new Set(l.model.b);
@@ -978,6 +989,8 @@ function makeMeasure(lib) {
             else if (op === OP_CLEAR) model.clear();
             else return { ok: false, reason: 'op ' + op + ' at ' + p + ' in the range lane (add / addRange / clear only)' };
             l.step(0);
+            const lutE = checkLut(set);                                     // B-B2: offset LUT per step (cold check, not measured)
+            if (lutE) return { ok: false, reason: lutE + ' (step ' + p + ')' };
             if (set.size !== model.size || set.size !== tr[p]) {
                 return { ok: false, reason: 'size ' + set.size + ' after step ' + p + ' != model ' + model.size + ' / trace ' + tr[p] };
             }

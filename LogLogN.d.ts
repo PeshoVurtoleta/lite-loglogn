@@ -378,11 +378,11 @@ export interface RoaringSetDump {
  * The chunk table is DIRECT (11 B per chunk) or PAGED (a directory plus pooled
  * 2^pageBits-row pages, 11 B per row, page 0 a shared zero page), chosen once
  * at construction; `paged` reports it. byteLength (direct) =
- * 8,460 + 11 C + 130 maxSmall + 8,456 (maxLarge + 1) + 2 maxLarge, C =
+ * 8,460 + 11 C + 130 maxSmall + 8,522 (maxLarge + 1) + 2 maxLarge, C =
  * ceil(U / 65536); paged replaces 11 C by 11 (maxPages + 1) 2^pageBits +
  * 2 ceil(C / 2^pageBits) + 4 maxPages + 2. Examples (U = 2^32): default pools,
- * direct 3,036,180; maxSmall 0 / maxLarge 1, direct 746,270, paged maxPages 1
- * 31,524.
+ * direct 3,053,142; maxSmall 0 / maxLarge 1, direct 746,402, paged maxPages 1
+ * 31,656.
  *
  * Bounds (worst typed-array reads found by search (sweep + hill-climb; ADR 0010,
  * gated by RoaringCount.test.js, reported as LOWER bounds)):

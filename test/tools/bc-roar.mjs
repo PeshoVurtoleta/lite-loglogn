@@ -2,7 +2,7 @@
 //
 // The workload is test/RoaringBytecode.test.js's DRIVER in its 'roar' mode, copied statement for statement, so
 // the same RoaringSet functions compile (has add delete successor predecessor min max _bmpNextGEQ _bmpPrevLEQ
-// _lb16) on a DIRECT instance (U = 2^24) and a PAGED one (U = 2^32, maxPages 16, pageBits 8), every chunk kind
+// _lb16 _lbArr) on a DIRECT instance (U = 2^24) and a PAGED one (U = 2^32, maxPages 16, pageBits 8), every chunk kind
 // built and queried. It imports $LLN_LIB (set by the inl-stage.mjs wrapper to the staged LogLogN.js copy; empty
 // = throw) and calls ONLY RoaringSet: bytecode-budget counts EVERY function of a gated name, so one member per
 // driver. No function here bears a gated name. Output only through fs.writeSync (never process.stdout).

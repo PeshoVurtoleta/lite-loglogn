@@ -52,6 +52,17 @@ const POOL = Math.max(2, Math.min(6, availableParallelism() >> 1));
 const EXPECT_KILLED = 59;
 const EXPECT_EQUIV = 3;
 
+// The _lb16 body, header through its return line. Its loop text also appears in _lbArr (the offset-LUT search,
+// PLAN-roaring-search B-A10), so every lb-* row anchors on this whole body: one line bent inside it (lbRow).
+const LB16_BODY = '    _lb16(arr, base, len, lo) {\n        let b = 0;\n        let w = len;\n        while (w > 1) {\n' +
+    '            const h = w >>> 1;\n            b += ((arr[base + b + h] - lo) >> 31) & h;\n            w -= h;\n        }\n' +
+    '        return b + ((arr[base + b] - lo) >>> 31);\n';
+/** [from, to] = LB16_BODY with `line` bent to `bent`; `line` must occur exactly once in the body (else throws at load). */
+function lbRow(line, bent) {
+    if (LB16_BODY.split(line).length - 1 !== 1) throw new Error('lbRow: ' + JSON.stringify(line) + ' is not once in LB16_BODY');
+    return [LB16_BODY, LB16_BODY.replace(line, () => bent)];
+}
+
 // [id, what, from, to, job, equivalence reason (equivalents only)]
 const ROWS = [
     // ---- va (13) ----
@@ -177,19 +188,19 @@ const ROWS = [
     ['S10', '_deleteRun 2 -> 1 keeps the deleted end', '(lo === start ? end : start)', '(lo === start ? start : end)', 'fuzz'],
     // ---- branchless _lb16 (PLAN-roaring-search A5): killed by the fuzz differential; the loop <= is reasoned equivalent ----
     ['lb-m1', '_lb16 final read dropped (return b)',
-        '        return b + ((arr[base + b] - lo) >>> 31);\n', '        return b;\n', 'fuzz'],
+        ...lbRow('        return b + ((arr[base + b] - lo) >>> 31);\n', '        return b;\n'), 'fuzz'],
     ['lb-m2', '_lb16 final comparison <= (arr - lo - 1 is negative iff arr <= lo)',
-        '        return b + ((arr[base + b] - lo) >>> 31);\n', '        return b + ((arr[base + b] - lo - 1) >>> 31);\n', 'fuzz'],
+        ...lbRow('        return b + ((arr[base + b] - lo) >>> 31);\n', '        return b + ((arr[base + b] - lo - 1) >>> 31);\n'), 'fuzz'],
     ['lb-m3', '_lb16 w = h (the window loses the ceil half)',
-        '            w -= h;\n', '            w = h;\n', 'fuzz'],
+        ...lbRow('            w -= h;\n', '            w = h;\n'), 'fuzz'],
     ['lb-m4', '_lb16 h = (w + 1) >>> 1 (probe past the midpoint)',
-        '            const h = w >>> 1;\n', '            const h = (w + 1) >>> 1;\n', 'fuzz'],
+        ...lbRow('            const h = w >>> 1;\n', '            const h = (w + 1) >>> 1;\n'), 'fuzz'],
     ['lb-m5', '_lb16 while (w > 2) (one comparison short)',
-        '        let w = len;\n        while (w > 1) {\n', '        let w = len;\n        while (w > 2) {\n', 'fuzz'],
+        ...lbRow('        let w = len;\n        while (w > 1) {\n', '        let w = len;\n        while (w > 2) {\n'), 'fuzz'],
     ['lb-m6', '_lb16 probe ignores b (arr[base + h])',
-        '            b += ((arr[base + b + h] - lo) >> 31) & h;\n', '            b += ((arr[base + h] - lo) >> 31) & h;\n', 'fuzz'],
+        ...lbRow('            b += ((arr[base + b + h] - lo) >> 31) & h;\n', '            b += ((arr[base + h] - lo) >> 31) & h;\n'), 'fuzz'],
     ['lb-eq1', '_lb16 loop comparison <= (arr - lo - 1 is negative iff arr <= lo)',
-        '            b += ((arr[base + b + h] - lo) >> 31) & h;\n', '            b += ((arr[base + b + h] - lo - 1) >> 31) & h;\n', 'fuzz',
+        ...lbRow('            b += ((arr[base + b + h] - lo) >> 31) & h;\n', '            b += ((arr[base + b + h] - lo - 1) >> 31) & h;\n'), 'fuzz',
         'EQUIVALENT: keys are 0..65535 and lo is 0..65536, so arr - lo - 1 is in -65537..65534 (no int32 wrap) and its sign is exactly arr <= lo. Keys are strictly sorted, so at most one probed index holds lo, and it is the lower bound itself; taking it moves b onto that index, every later probe is > b and reads a key > lo (sign clear), and the final arr - lo is 0 at b (sign clear), so the return is the same index. lo = 65536 equals no key'],
     // ---- CONTRACT rows (outside the 53): A-3 throw-site hoists, A-4 defaults ----
     ['A3-h1', '_promoteSingle _card before the pool check',
@@ -214,11 +225,13 @@ const count = (s) => (s.length === 0 ? -1 : SRC.split(s).length - 1);
 const COUNTS = ROWS.map((r) => count(r.from));
 
 // --- 'defaults' oracle (no worker kind carries it): a default-constructed set is the C-3 closed form at
-// maxSmall 1024, maxLarge 256 (A-4: (2^16, 1024, 256) 2,315,295; (2^32, 1024, 256) 3,036,180).
+// maxSmall 1024, maxLarge 256 (A-4: (2^16, 1024, 256) 2,315,295; (2^32, 1024, 256) 3,036,180), plus the offset LUT
+// column, 2 B x LUT_S 33 = 66 B per large slot incl. the spare at T = 5 (PLAN-roaring-search B-1: 3,036,180 +
+// 66 x 257 = 3,053,142; 2,315,295 + 66 x 257 = 2,332,257). A T = 6 ruling (Q4) re-cuts the 66.
 function checkDefaults(RS) {
     const f = [];
-    const form = (U, s, l) => 8460 + 11 * Math.ceil(U / 65536) + 130 * s + 8456 * (l + 1) + 2 * l;
-    for (const [U, want] of [[65536, 2315295], [4294967296, 3036180], [200001, form(200001, 1024, 256)]]) {
+    const form = (U, s, l) => 8460 + 11 * Math.ceil(U / 65536) + 130 * s + 8456 * (l + 1) + 2 * l + 66 * (l + 1);
+    for (const [U, want] of [[65536, 2332257], [4294967296, 3053142], [200001, form(200001, 1024, 256)]]) {
         try {
             const got = new RS(U).byteLength;
             if (got !== want || want !== form(U, 1024, 256)) f.push('new RoaringSet(' + U + ').byteLength ' + got + ' (want ' + want + ')');

@@ -32,6 +32,7 @@
  */
 
 import { createHash } from 'node:crypto';
+import { checkLut } from './roaringLut.mjs';
 
 export const SECTIONS = ['SCEN', 'R', 'C', 'T', 'V', 'D', 'E', 'B'];
 
@@ -206,6 +207,7 @@ export function runRoaringFuzz(RoaringSet, opts) {
     }
 
     function checkSet(rs, md, r, U) {
+        if (!DRAFT) { const lutE = checkLut(rs); if (lutE) return lutE; }   // B-B2: first, so a stale build dies with the named reason
         if (rs.size !== md.s.size) return 'size ' + rs.size + ' vs ' + md.s.size;
         const a = md.arr();
         const probes = [0, 1, U - 1, U - 2, 65535, 65536, 65537];
@@ -2074,11 +2076,11 @@ export function checkUniverse(RS) {
 }
 
 const A4_BYTES = [
-    // [universe, maxSmall, maxLarge, byteLength]  (assertions A-4; formula C-3 with 8,460 + 11 C + 130 s + 8,456 (l + 1) + 2 l)
-    [4294967296, 1024, 256, 3036180],
-    [4294967296, 0, 1, 746270],
-    [65536, 1024, 256, 2315295],
-    [1, 0, 1, 25385],
+    // [universe, maxSmall, maxLarge, byteLength]  (assertions A-4; formula C-3 with 8,460 + 11 C + 130 s + 8,522 (l + 1) + 2 l; Batch B: + 66 (l + 1) `_lLut`)
+    [4294967296, 1024, 256, 3053142],
+    [4294967296, 0, 1, 746402],
+    [65536, 1024, 256, 2332257],
+    [1, 0, 1, 25517],
 ];
 
 /** A-4 knobs, byteLength values and dump(). */

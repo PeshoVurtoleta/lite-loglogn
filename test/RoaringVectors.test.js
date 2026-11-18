@@ -10,8 +10,10 @@
  * metadata at row s._mi(c) (ROW_MI), and requires:
  *   - every checkpoint equal (id, op count, sizes, Part A hash, Part B hash) and the
  *     rebuilt vector document equal to the file BYTE FOR BYTE (A-1);
- *   - byteLength = the C-3 formula (8,460 + 11 C + 130 maxSmall + 8,456 (maxLarge + 1)
- *     + 2 maxLarge) on every row, i.e. the draft's minus its 24 B `_q`, and no `_q`;
+ *   - byteLength = the C-3 formula with the Batch B LUT term (8,460 + 11 C + 130 maxSmall +
+ *     8,522 (maxLarge + 1) + 2 maxLarge; 8,522 = 8,456 + 2 x 33 B `_lLut` at T = 5) on every
+ *     row, i.e. the draft's minus its 24 B `_q` plus 66 (maxLarge + 1), and no `_q`
+ *     (re-cut by .handoff/evidence/roaring-search/b-parity/recut.mjs, B-B3b);
  *   - shape: 13 scenarios x 2 seeds + the targeted rows, checkpoint cadence.
  * Must-fail controls (same file):
  *   (a) the LIVE LogLogN.js text with `const DEMOTE_SMALL = 32;` -> 33 (anchor count must
@@ -58,9 +60,9 @@ const TIE_MUTANTS = [
     ['bitmap -> array on a tie (C-28)', 'if (card <= 4096 && card < (runs << 1)) {', 'if (card <= 4096 && card <= (runs << 1)) {', 'bitmap-2048-runs'],
 ];
 
-/** C-3 byteLength (direct). */
+/** C-3 byteLength (direct) + the Batch B offset LUT (2 x (2^5 + 1) B per large slot). */
 function c3Bytes(U, maxS, maxL) {
-    return 8460 + 11 * Math.ceil(U / 65536) + 130 * maxS + 8456 * (maxL + 1) + 2 * maxL;
+    return 8460 + 11 * Math.ceil(U / 65536) + 130 * maxS + 8522 * (maxL + 1) + 2 * maxL;
 }
 
 /** src with anchor replaced; throws unless the anchor occurs EXACTLY once (fail closed). */
@@ -119,7 +121,7 @@ test('shape: header, 13 scenarios x 2 seeds + targeted rows, checkpoint cadence,
     }
     assert.equal(cps, 321);
     const byName = new Map(VEC.rows.map((r) => [r.name, r]));
-    assert.equal(byName.get('U=2^32 mix / seed 1').byteLength, 1016788);
+    assert.equal(byName.get('U=2^32 mix / seed 1').byteLength, 1018966); // 1,016,788 + 66 x 33
     assert.ok(byName.get(DEMOTE_ROW).checkpoints.some((c) => c.id === 'array-33'));
     for (const [, , , id] of TIE_MUTANTS) assert.ok(byName.get(TIE_ROW).checkpoints.some((c) => c.id === id), id);
 });

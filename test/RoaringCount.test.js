@@ -14,6 +14,12 @@
  *             R/logs/u1-best.json / u1-bestp.json, or the sweep value for a hill-climb row).
  *   HAND   -- the planner's read totals (PROPOSAL 2.3 / PLAN A-1 / A-2), typed by hand; checked against
  *             LEDGER (the two sets agree) and against the engine.
+ * Batch B (PLAN-roaring-search B-B3b): the six array-container rows (full-4096 has c7:0 / c7:65523, successor c7:3,
+ * predecessor c7:18, add c7:4; small-64 add c7:0) are re-cut BY HAND from the D3 engine text, T = 5: a k = 2 search
+ * reads `_lLut` 2 (entries u, u + 1 of lo's bucket) and `_lU16` only inside the bucket window (full-4096: 128 keys per
+ * bucket -> ceil(log2 128) + 1 = 8 search reads); has keeps its `_card` read, successor / predecessor / add-search drop
+ * theirs; the 65th add (E2) adds the `_lutBuild` pass (33 `_lLut` writes; reads = 65 keys + 1 stop read per bucket
+ * boundary 1..31 = 96 `_lU16`); the 4,097th add builds nothing (array -> bitmap). Derivation: B-B3b.md.
  * The two last-key has rows (small-64 c7:64515, full-4096 c7:65523; PLAN-roaring-search A4) are not cut from a draft:
  * both sets are typed from the branchless `_lb16` formula, ceil(log2 len) + 1 search reads + the equality read.
  * Rows: has / successor / predecessor / min / max on singleton, small-64, full-4096, bmp-4097,
@@ -86,17 +92,17 @@ const LEDGER = {
         'r5 _top:4 _cMax:1 | w0 | m0',
         'r6 _top:4 _dir:1 _cMax:1 | w0 | m0'],
     'small-64 add c7:0': [
-        'r76 _kind:1 _slot:1 _card:1 _sData:72 _lFree:1 | w70 _kind:1 _slot:1 _card:1 _cMin:1 _sFree:1 _lU16:65 | m0',
-        'r77 _dir:1 _kind:1 _slot:1 _card:1 _sData:72 _lFree:1 | w70 _kind:1 _slot:1 _card:1 _cMin:1 _sFree:1 _lU16:65 | m0'],
+        'r172 _kind:1 _slot:1 _card:1 _sData:72 _lU16:96 _lFree:1 | w103 _kind:1 _slot:1 _card:1 _cMin:1 _sFree:1 _lU16:65 _lLut:33 | m0',
+        'r173 _dir:1 _kind:1 _slot:1 _card:1 _sData:72 _lU16:96 _lFree:1 | w103 _kind:1 _slot:1 _card:1 _cMin:1 _sFree:1 _lU16:65 _lLut:33 | m0'],
     'full-4096 has c7:0': [
-        'r17 _kind:1 _slot:1 _card:1 _lU16:14 | w0 | m0',
-        'r18 _dir:1 _kind:1 _slot:1 _card:1 _lU16:14 | w0 | m0'],
+        'r14 _kind:1 _slot:1 _card:1 _lU16:9 _lLut:2 | w0 | m0',
+        'r15 _dir:1 _kind:1 _slot:1 _card:1 _lU16:9 _lLut:2 | w0 | m0'],
     'full-4096 successor c7:3': [
-        'r19 _kind:1 _slot:1 _card:1 _cMin:1 _cMax:1 _lU16:14 | w0 | m0',
-        'r20 _dir:1 _kind:1 _slot:1 _card:1 _cMin:1 _cMax:1 _lU16:14 | w0 | m0'],
+        'r15 _kind:1 _slot:1 _cMin:1 _cMax:1 _lU16:9 _lLut:2 | w0 | m0',
+        'r16 _dir:1 _kind:1 _slot:1 _cMin:1 _cMax:1 _lU16:9 _lLut:2 | w0 | m0'],
     'full-4096 predecessor c7:18': [
-        'r20 _kind:1 _slot:1 _card:1 _cMin:1 _cMax:1 _lU16:15 | w0 | m0',
-        'r21 _dir:1 _kind:1 _slot:1 _card:1 _cMin:1 _cMax:1 _lU16:15 | w0 | m0'],
+        'r16 _kind:1 _slot:1 _cMin:1 _cMax:1 _lU16:10 _lLut:2 | w0 | m0',
+        'r17 _dir:1 _kind:1 _slot:1 _cMin:1 _cMax:1 _lU16:10 _lLut:2 | w0 | m0'],
     'full-4096 min': [
         'r5 _top:4 _cMin:1 | w0 | m0',
         'r6 _top:4 _dir:1 _cMin:1 | w0 | m0'],
@@ -104,8 +110,8 @@ const LEDGER = {
         'r5 _top:4 _cMax:1 | w0 | m0',
         'r6 _top:4 _dir:1 _cMax:1 | w0 | m0'],
     'full-4096 add c7:4': [
-        'r4117 _kind:1 _slot:1 _card:1 _cMin:1 _cMax:1 _lU16:4111 _lU32:1 | w2118 _kind:1 _slot:1 _card:1 _lU32:2049 _bSum:66 | m2114 _lU32:2048 _bSum:66',
-        'r4118 _dir:1 _kind:1 _slot:1 _card:1 _cMin:1 _cMax:1 _lU16:4111 _lU32:1 | w2118 _kind:1 _slot:1 _card:1 _lU32:2049 _bSum:66 | m2114 _lU32:2048 _bSum:66'],
+        'r4114 _kind:1 _slot:1 _card:1 _cMin:1 _cMax:1 _lU16:4106 _lU32:1 _lLut:2 | w2118 _kind:1 _slot:1 _card:1 _lU32:2049 _bSum:66 | m2114 _lU32:2048 _bSum:66',
+        'r4115 _dir:1 _kind:1 _slot:1 _card:1 _cMin:1 _cMax:1 _lU16:4106 _lU32:1 _lLut:2 | w2118 _kind:1 _slot:1 _card:1 _lU32:2049 _bSum:66 | m2114 _lU32:2048 _bSum:66'],
     'bmp-4097 has c7:0': [
         'r3 _kind:1 _slot:1 _lU32:1 | w0 | m0',
         'r4 _dir:1 _kind:1 _slot:1 _lU32:1 | w0 | m0'],
@@ -163,13 +169,14 @@ const LEDGER = {
     'full-65536 delete c7:0': [
         'r3 _kind:1 _slot:1 _sFree:1 | w7 _kind:1 _slot:1 _card:1 _runs:1 _cMin:1 _sData:2 | m0',
         'r4 _dir:1 _kind:1 _slot:1 _sFree:1 | w7 _kind:1 _slot:1 _card:1 _runs:1 _cMin:1 _sData:2 | m0'],
-    // typed from the formula (branchless _lb16 at the last key: 8 / 14 keys read); a branchy search reads 7 / 13 here
+    // typed from the formula (branchless _lb16 at the last key: 8 keys read of 64; full-4096: 2 _lLut + 8 of the last
+    // bucket's 128 + the equality read = 9 _lU16); a branchy search reads 7 here
     'small-64 has c7:64515': [
         'r11 _kind:1 _slot:1 _card:1 _sData:8 | w0 | m0',
         'r12 _dir:1 _kind:1 _slot:1 _card:1 _sData:8 | w0 | m0'],
     'full-4096 has c7:65523': [
-        'r17 _kind:1 _slot:1 _card:1 _lU16:14 | w0 | m0',
-        'r18 _dir:1 _kind:1 _slot:1 _card:1 _lU16:14 | w0 | m0'],
+        'r14 _kind:1 _slot:1 _card:1 _lU16:9 _lLut:2 | w0 | m0',
+        'r15 _dir:1 _kind:1 _slot:1 _card:1 _lU16:9 _lLut:2 | w0 | m0'],
     'runs-2048 has c7:0': [
         'r28 _kind:1 _slot:1 _runs:1 _lU16:25 | w0 | m0',
         'r29 _dir:1 _kind:1 _slot:1 _runs:1 _lU16:25 | w0 | m0'],
@@ -203,21 +210,21 @@ const LEDGER = {
 const HAND = {
     'singleton has c7:0': [2, 3],
     'small-64 has c7:0': [11, 12],
-    'full-4096 has c7:0': [17, 18],
+    'full-4096 has c7:0': [14, 15],
     'bmp-4097 has c7:0': [3, 4],
     'full-65536 has c7:0': [1, 2],
     'runs-2048 has c7:0': [28, 29],
     'small-64 has c7:64515': [11, 12],
-    'full-4096 has c7:65523': [17, 18],
+    'full-4096 has c7:65523': [14, 15],
     'small-64 successor c7:31': [13, 14],
-    'full-4096 successor c7:3': [19, 20],
+    'full-4096 successor c7:3': [15, 16],
     'runs-2048 successor c7:0': [30, 31],
     'small-64 predecessor c7:31': [14, 15],
-    'full-4096 predecessor c7:18': [20, 21],
+    'full-4096 predecessor c7:18': [16, 17],
     'runs-2048 predecessor c7:31': [32, 33],
     'bmp-poles-4098 successor c7:4095': [10, null],
     'bmp-poles-4098 predecessor c7:63486': [10, null],
-    'full-4096 add c7:4': [4117, 4118],
+    'full-4096 add c7:4': [4114, 4115],
     'empty min': [0, 0],
     'empty max': [0, 0],
 };
@@ -316,7 +323,7 @@ const MUTANTS = {
     // add: an extra `_card` self-write after the `_kind` read (every add row: +1 read, +1 write; u1-teeth `w`)
     w: {
         edits: [[ADD_HEAD, ADD_HEAD + '        this._card[m] = this._card[m];\n']],
-        want: /^direct full-4096 add c7:4: got 'r4118 .*_card:2 .*\| w2119 /,
+        want: /^direct full-4096 add c7:4: got 'r4115 .*_card:2 .*\| w2119 /,
     },
     // delete: an extra 1-element copyWithin on `_lU16` after the key check (every delete row: +1 move; `mv`)
     mv: {

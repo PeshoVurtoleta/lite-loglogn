@@ -47,7 +47,10 @@
  *   named marks; every row once more at 'end' unless its last checkpoint is already
  *   after the last op.
  * byteLength (row field) = draft byteLength - 24 (C-3: the shipped engine drops `_q`,
- *   an Int32Array(6)); the draft's `_q` never enters the transcript.
+ *   an Int32Array(6)) + LUT_ROW_BYTES (maxL + 1) (Batch B: the shipped engine adds the
+ *   offset LUT `_lLut`, 2 LUT_S B per large slot, LUT_S = 2^5 + 1 = 33, the spare slab
+ *   included); the draft's `_q` never enters the transcript, and neither does `_lLut`
+ *   (Part B skips it: dead-slot entries are unobservable history).
  *
  * rowOf is an EXPLICIT parameter (never a typeof fallback): the draft has no `_mi`, so
  * its cut passes ROW_DIRECT ((s, c) => c); the shipped engine reads per-chunk metadata
@@ -70,6 +73,8 @@ if (endianness() !== 'LE') throw new Error('roaringStream: container hashes are 
 export const ROARING_STREAM_VERSION = 1;
 export const DRAFT_SHA8 = 'fd261191';
 export const Q_BYTES = 24;
+/** Bytes of the shipped offset LUT per large slot: 2 x LUT_S, LUT_S = 2^LUT_T + 1, LUT_T = 5 (Batch B). */
+export const LUT_ROW_BYTES = 66;
 export const SEEDS = [1, 2];
 export const OPS = 1000;
 export const EVERY = 100;
@@ -810,12 +815,15 @@ export function allRows() {
 /**
  * Replays row d on class Cls. rowOf(s, c) is REQUIRED (ROW_DIRECT for the draft, ROW_MI
  * for the shipped engine). opts: { oracle, qBytes (bytes byteLength sheds; the draft's
- * `_q`: 24, the shipped engine: 0) }. Returns { row, fault }.
+ * `_q`: 24, the shipped engine: 0), lutBytes (bytes byteLength gains per large slot,
+ * maxL + 1 slots; the draft cut: LUT_ROW_BYTES, the shipped engine: 0) }. Returns { row, fault }.
  */
 export function runRow(d, Cls, rowOf, opts = {}) {
     if (typeof rowOf !== 'function') throw new TypeError('roaringStream.runRow: rowOf must be a function (ROW_DIRECT / ROW_MI)');
     const oracle = opts.oracle === true;
     const qBytes = opts.qBytes === undefined ? 0 : opts.qBytes;
+    const lutBytes = opts.lutBytes === undefined ? 0 : opts.lutBytes;
+    if (!Number.isInteger(lutBytes) || lutBytes < 0) throw new RangeError('roaringStream: lutBytes must be an integer >= 0');
     const X = makeCtx(Cls, rowOf, d, oracle, d.family !== 'T');
     const S0 = X.sets[0];
     if (qBytes !== 0 && !(S0._q instanceof Int32Array && S0._q.byteLength === qBytes)) {
@@ -823,7 +831,7 @@ export function runRow(d, Cls, rowOf, opts = {}) {
     }
     const row = {
         name: d.name, family: d.family, U: d.U, maxS: d.maxS, maxL: d.maxL, seed: d.seed,
-        byteLength: S0.byteLength - qBytes, ops: 0, checkpoints: [],
+        byteLength: S0.byteLength - qBytes + lutBytes * (d.maxL + 1), ops: 0, checkpoints: [],
     };
     let fault = null;
     try {
@@ -895,7 +903,8 @@ export function vectorDoc(rows) {
         seeds: SEEDS,
         ops: OPS,
         every: EVERY,
-        byteLength: 'shipped = draft - ' + Q_BYTES + ' (C-3: `_q` dropped)',
+        byteLength: 'shipped = draft - ' + Q_BYTES + ' (C-3: `_q` dropped) + ' + LUT_ROW_BYTES +
+            ' (maxL + 1) (Batch B: `_lLut`, 2 LUT_S B per large slot, LUT_S = 33)',
         a: 'sha256/8 of Part A (rh, op count, per set: size, pool tops, live free lists, _conv, sha256(_top), live chunks [c, kind, slot, card, runs, cMin, cMax, sha256(container)] read at rowOf(s, c))',
         b: 'sha256/8 of Part B (direct only: sha256 of _kind, _slot, _card, _runs, _cMin, _cMax, _sData, _sFree, _lU16, _bSum, _lFree)',
         rh: 'FNV-1a 32 running; tags 1 undef, 2 false, 3 true, 4 + uint32, 5 this, 6 + typeof, 9 + String(n), 7 + name 0 message (throws)',
@@ -936,7 +945,7 @@ if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.a
     const { RoaringSet } = await import(pathToFileURL(path).href);
     let text;
     try {
-        text = vectorsText(RoaringSet, ROW_DIRECT, { oracle: true, qBytes: Q_BYTES });
+        text = vectorsText(RoaringSet, ROW_DIRECT, { oracle: true, qBytes: Q_BYTES, lutBytes: LUT_ROW_BYTES });
     } catch (e) {
         process.stderr.write('roaringStream --cut ABORT: ' + String(e && e.message) + '\n');
         process.exit(1);

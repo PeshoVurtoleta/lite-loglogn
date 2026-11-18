@@ -218,25 +218,93 @@ test('A-2 control: the branchy body through the same checker flips (len 64, lo 6
 });
 
 // ---- A-3 census over the source text -----------------------------------------------------------------------
+// Offset LUT, design D3 (PLAN-roaring-search B-A10, B-10): 11 `this._lb16(` calls (has keeps ONE, its k = 1 and
+// k = 2 arms merged) and 4 `this._lbArr(` calls (add, delete, successor, predecessor; none in has, none inside
+// _lbArr). Every _lb16 site's third arg is len / n0 with nearest declaration a same-block
+// `const X = this._card[m] + 1;`, except ONE named site (ruling Q-B10-1): RoaringSet#has's call, third arg `w`,
+// declared `let w = this._card[m] + 1;`, reassigned exactly once, by `w = this._lLut[q + 1] - p;`, and that line is
+// followed by `if (w === 0) return false;` before the call. So w >= 1 at the call rests on that guard plus the
+// lut-inv invariant (test/helpers/roaringLut.mjs), not on the declaration alone.
 const SRC = readFileSync(new URL('../LogLogN.js', import.meta.url), 'utf8');
+const HAS_DECL = 'let w = this._card[m] + 1;';
+const HAS_REASSIGN = 'w = this._lLut[q + 1] - p;';
+const HAS_GUARD = 'if (w === 0) return false;';
+const LBARR_IN = ['add', 'delete', 'predecessor', 'successor'];
 
-function census(text) {
-    const needle = 'this._lb16(';
+/** [start, end) of RoaringSet#has in text (the class has 4 namesakes in other classes); throws if absent. */
+function hasRange(text) {
+    const c = text.indexOf('\nexport class RoaringSet ');
+    const i = c < 0 ? -1 : text.indexOf('\n    has(x) {\n', c);
+    const nc = c < 0 ? -1 : text.indexOf('\nexport class ', c + 1);
+    if (i < 0 || (nc >= 0 && nc < i)) throw new Error('census: RoaringSet has(x) not found');
+    const j = text.indexOf('\n    }\n', i + 1);
+    if (j < 0) throw new Error('census: RoaringSet has(x) has no end');
+    return [i, j + 7];
+}
+
+/** Every start index of needle in text. */
+function sitesOf(text, needle) {
     const sites = [];
     for (let at = text.indexOf(needle); at !== -1; at = text.indexOf(needle, at + 1)) sites.push(at);
-    if (sites.length !== 16) throw new Error('census: expected 16 this._lb16( calls, found ' + sites.length);
+    return sites;
+}
+
+/** Depth-0 args of the call whose `(` ends needle at `at`. */
+function argsAt(text, at, needle) {
+    let depth = 0, i = at + needle.length - 1, start = i + 1;
+    const args = [];
+    for (; i < text.length; i++) {
+        const ch = text[i];
+        if (ch === '(' || ch === '[') depth++;
+        else if (ch === ')' || ch === ']') { depth--; if (depth === 0) { args.push(text.slice(start, i).trim()); break; } }
+        else if (ch === ',' && depth === 1) { args.push(text.slice(start, i).trim()); start = i + 1; }
+    }
+    return args;
+}
+
+/** Name of the method (4-space indented header) enclosing index at. */
+function methodAt(text, at) {
+    const re = /\n {4}([A-Za-z_$][\w$]*)\([^)\n]*\) \{\n/g;
+    let name = null, m;
+    while ((m = re.exec(text)) !== null && m.index < at) name = m[1];
+    return name;
+}
+
+/** has's named exception (Q-B10-1); throws unless the w site is exactly as ruled. */
+function checkHasW(text, at, hr) {
+    if (!(at >= hr[0] && at < hr[1])) throw new Error('census: third arg w is allowed only at RoaringSet#has\'s call');
+    const before = text.slice(hr[0], at);
+    const d = before.lastIndexOf(HAS_DECL);
+    if (d < 0 || before.split(HAS_DECL).length - 1 !== 1) throw new Error('census: has w is not declared once as `' + HAS_DECL + '`');
+    if (/\b(?:const|let|var)\s+w\b/.test(before.slice(0, d) + before.slice(d + HAS_DECL.length))) {
+        throw new Error('census: has declares w more than once');
+    }
+    const tail = before.slice(d + HAS_DECL.length);
+    const writes = tail.match(/(?<![\w$.])w\s*(?:[-+*/%&|^]|<<|>>>?|\*\*)?=(?!=)|(?<![\w$.])w\s*(?:\+\+|--)|(?:\+\+|--)\s*w(?![\w$])/g) || [];
+    if (writes.length !== 1 || tail.split(HAS_REASSIGN).length - 1 !== 1) {
+        throw new Error('census: has w must be reassigned exactly once, by `' + HAS_REASSIGN + '` (' + writes.length + ' writes)');
+    }
+    const after = tail.slice(tail.indexOf(HAS_REASSIGN) + HAS_REASSIGN.length);
+    if (!after.trimStart().startsWith(HAS_GUARD)) {
+        throw new Error('census: has w reassignment is not followed by `' + HAS_GUARD + '` before the call');
+    }
+}
+
+function census(text) {
+    const hr = hasRange(text);
+    const hasTxt = text.slice(hr[0], hr[1]);
+    const hLb16 = sitesOf(hasTxt, 'this._lb16(').length, hLbArr = sitesOf(hasTxt, 'this._lbArr(').length;
+    if (hLb16 !== 1 || hLbArr !== 0) {
+        throw new Error('census: has holds ' + hLb16 + ' this._lb16( and ' + hLbArr + ' this._lbArr( (want 1 / 0)');
+    }
+    const needle = 'this._lb16(';
+    const sites = sitesOf(text, needle);
+    if (sites.length !== 11) throw new Error('census: expected 11 this._lb16( calls, found ' + sites.length);
     for (const at of sites) {
-        // split args at depth-0 commas up to the matching paren
-        let depth = 0, i = at + needle.length - 1, start = i + 1;
-        const args = [];
-        for (; i < text.length; i++) {
-            const ch = text[i];
-            if (ch === '(' || ch === '[') depth++;
-            else if (ch === ')' || ch === ']') { depth--; if (depth === 0) { args.push(text.slice(start, i).trim()); break; } }
-            else if (ch === ',' && depth === 1) { args.push(text.slice(start, i).trim()); start = i + 1; }
-        }
+        const args = argsAt(text, at, needle);
         if (args.length !== 4) throw new Error('census: call at ' + at + ' has ' + args.length + ' args');
         const name = args[2];
+        if (name === 'w') { checkHasW(text, at, hr); continue; }
         if (name !== 'len' && name !== 'n0') throw new Error('census: third arg is ' + name);
         const re = new RegExp('\\b(?:const|let)\\s+' + name + '\\s*=[^;\\n]*;', 'g');
         let last = null, lastAt = -1, m;
@@ -247,37 +315,91 @@ function census(text) {
             throw new Error('census: nearest declaration of ' + name + ' is not a same-block const = this._card[m] + 1; (' + last + ')');
         }
     }
+    if (!sites.some((at) => at >= hr[0] && at < hr[1] && argsAt(text, at, needle)[2] === 'w')) {
+        throw new Error('census: RoaringSet#has\'s call does not take w');
+    }
+    const arrNeedle = 'this._lbArr(';
+    const arr = sitesOf(text, arrNeedle);
+    if (arr.length !== 4) throw new Error('census: expected 4 this._lbArr( calls, found ' + arr.length);
+    const where = arr.map((at) => methodAt(text, at)).sort();
+    if (JSON.stringify(where) !== JSON.stringify(LBARR_IN)) {
+        throw new Error('census: this._lbArr( callers are ' + JSON.stringify(where) + ', want ' + JSON.stringify(LBARR_IN));
+    }
+    for (const at of arr) {
+        if (argsAt(text, at, arrNeedle).length !== 2) throw new Error('census: this._lbArr( call at ' + at + ' is not 2 args');
+    }
     if (!/this\._card\s*=\s*new Uint16Array\(/.test(text)) throw new Error('census: _card is not new Uint16Array');
-    return sites.length;
+    return { lb16: sites.length, lbArr: arr.length, hasLb16: hLb16, hasLbArr: hLbArr };
 }
 
-test('A-3 census: 16 this._lb16( calls, third arg len/n0, nearest decl = this._card[m] + 1;, _card Uint16Array', () => {
-    assert.equal(census(SRC), 16);
+test('A-3 census: 11 this._lb16( (has 1) and 4 this._lbArr( (add delete successor predecessor), third arg len/n0 or has\'s w, _card Uint16Array', () => {
+    assert.deepEqual(census(SRC), { lb16: 11, lbArr: 4, hasLb16: 1, hasLbArr: 0 });
 });
 
-test('A-3 controls: a 17th call, a dropped + 1, a bent third arg, a non-Uint16 _card each throw', () => {
+test('A-3 controls: a 12th call, a dropped + 1, a bent third arg, a non-Uint16 _card each throw', () => {
     const k = SRC.indexOf('this._lb16(');
     assert.ok(k > 0);
-    assert.throws(() => census(SRC + '\nthis._lb16(a, b, len, lo);'), /found 17/);
-    const decl = SRC.indexOf('const len = this._card[m] + 1;');
-    assert.ok(decl > 0 && decl < k);
+    const line = '            const j = this._lb16(sData, base, len, lo);\n';
+    assert.equal(SRC.split(line).length - 1, 2, 'add and delete k = 1 sites');
+    assert.throws(() => census(SRC.replace(line, () => line + line)), /found 12/);
+    const lenSite = SRC.indexOf('this._lb16(sData, base, len, lo)');
+    const decl = SRC.lastIndexOf('const len = this._card[m] + 1;', lenSite);
+    assert.ok(lenSite > k && decl > SRC.indexOf('\n    add(x) {\n', SRC.indexOf('\nexport class RoaringSet ')) && decl < lenSite);
     assert.throws(() => census(SRC.slice(0, decl) + 'const len = this._card[m];' + SRC.slice(decl + 'const len = this._card[m] + 1;'.length)), /nearest declaration/);
-    assert.throws(() => census(SRC.slice(0, k) + 'this._lb16(this._sData, base, len + 1, lo)' + SRC.slice(SRC.indexOf(')', k) + 1)), /third arg/);
+    assert.throws(() => census(SRC.slice(0, lenSite) + 'this._lb16(sData, base, len + 1, lo)' + SRC.slice(lenSite + 'this._lb16(sData, base, len, lo)'.length)), /third arg/);
     assert.throws(() => census(SRC.replace('this._card = new Uint16Array(', 'this._card = new Uint32Array(')), /Uint16Array/);
     // args.length row: a 3-arg call
-    assert.throws(() => census(SRC.slice(0, k) + 'this._lb16(this._sData, base, len)' + SRC.slice(SRC.indexOf(')', k) + 1)), / args/);
+    assert.throws(() => census(SRC.slice(0, lenSite) + 'this._lb16(sData, base, len)' + SRC.slice(lenSite + 'this._lb16(sData, base, len, lo)'.length)), / args/);
     // "nearest": bend the LAST declaration (n0 at the final call), not the first one
     const d2 = SRC.lastIndexOf('const n0 = this._card[m] + 1;', SRC.lastIndexOf('this._lb16('));
     assert.ok(d2 > 0);
     assert.throws(() => census(SRC.slice(0, d2) + 'const n0 = this._card[m];' + SRC.slice(d2 + 29)), /nearest declaration/);
 });
 
-test('A-3 binding controls: a let + reassign at has k=2, and a helper fed this._card[m] each throw', () => {
-    // shape one: len may be reduced after the declaration (has's k = 2 site, the second decl in has)
-    const hasAt = SRC.indexOf('has(x) {', SRC.indexOf('class RoaringSet'));
-    assert.ok(hasAt > 0);
-    const d = SRC.indexOf('const len = this._card[m] + 1;', SRC.indexOf('const len = this._card[m] + 1;', hasAt) + 1);
-    assert.ok(d > hasAt);
+test('B-10 controls: an _lbArr( in has, a dropped w === 0 guard, a bent w, a 5th / misplaced _lbArr( each throw', () => {
+    const hr = hasRange(SRC);
+    const hasTxt = SRC.slice(hr[0], hr[1]);
+    const inHas = (from, to) => {
+        assert.equal(hasTxt.split(from).length - 1, 1, 'has anchor ' + JSON.stringify(from));
+        return SRC.slice(0, hr[0]) + hasTxt.replace(from, () => to) + SRC.slice(hr[1]);
+    };
+    const k7 = '        if (k === 7) return slot === lo;\n';
+    assert.throws(() => census(inHas(k7, k7 + '        if (this._lbArr(slot, lo) < 0) return false;\n')), /has holds 1 this\._lb16\( and 1 this\._lbArr\(/);
+    const guard = '                ' + HAS_GUARD + '\n';
+    assert.throws(() => census(inHas(guard, '')), /not followed by `if \(w === 0\) return false;`/);
+    assert.throws(() => census(inHas(HAS_DECL, 'let w = this._card[m];')), /not declared once/);
+    assert.throws(() => census(inHas(HAS_REASSIGN, HAS_REASSIGN + ' w--;')), /reassigned exactly once/);
+    assert.throws(() => census(inHas(HAS_REASSIGN, 'w = this._lLut[q + 1] - p - 1;')), /reassigned exactly once/);
+    assert.throws(() => census(inHas(guard, guard + '                w = w | 1;\n')), /reassigned exactly once/);
+    // a second _lb16 site in has (Q-B10-2: it would also add 91 B to HAS_TREE)
+    const call = '            const r = this._lb16(arr, p, w, lo);\n';
+    assert.throws(() => census(inHas(call, call + '            void this._lb16(arr, p, w, lo);\n')), /has holds 2 this\._lb16\(/);
+    // w as third arg outside has (the exception is has's alone): add's k = 1 site, with has's exact w lines
+    const addK1 = '            const j = this._lb16(sData, base, len, lo);\n';
+    const a = SRC.indexOf(addK1, SRC.indexOf('\n    add(x) {\n', SRC.indexOf('\nexport class RoaringSet ')));
+    assert.ok(a > hr[1]);
+    const wOut = SRC.slice(0, a) + '            ' + HAS_DECL + '\n            ' + HAS_REASSIGN + '\n            ' + HAS_GUARD + '\n' +
+        '            const j = this._lb16(sData, base, w, lo);\n' + SRC.slice(a + addK1.length);
+    assert.throws(() => census(wOut), /only at RoaringSet#has's call/);
+    // a 5th _lbArr( (inside _lbArr itself: a recursion) and a moved one (add's -> _chunkHasLo)
+    const lbArrHead = '    _lbArr(s, lo) {\n';
+    assert.equal(SRC.split(lbArrHead).length - 1, 1);
+    assert.throws(() => census(SRC.replace(lbArrHead, () => lbArrHead + '        if (lo < 0) return this._lbArr(s, 0);\n')), /found 5/);
+    const addArr = SRC.indexOf('const j = this._lbArr(slot, lo);', SRC.indexOf('\n    add(x) {\n', SRC.indexOf('\nexport class RoaringSet ')));
+    const chl = SRC.indexOf('    _chunkHasLo(m, k, lo) {\n');
+    assert.ok(addArr > 0 && chl > addArr);
+    const moved = SRC.slice(0, addArr) + 'const j = this._lbArrX(slot, lo);' +
+        SRC.slice(addArr + 'const j = this._lbArr(slot, lo);'.length, chl) +
+        '    _chunkHasLo(m, k, lo) {\n        void this._lbArr(this._slot[m], lo);\n' + SRC.slice(chl + '    _chunkHasLo(m, k, lo) {\n'.length);
+    assert.throws(() => census(moved), /callers are \["_chunkHasLo","delete","predecessor","successor"\]/);
+});
+
+test('A-3 binding controls: a let + reassign at a len site, and a helper fed this._card[m] each throw', () => {
+    // shape one: len may be reduced after the declaration (add's k = 1 site; has's let w is the one named exception)
+    const addAt = SRC.indexOf('\n    add(x) {\n', SRC.indexOf('\nexport class RoaringSet '));
+    assert.ok(addAt > 0);
+    const d = SRC.indexOf('const len = this._card[m] + 1;', addAt);
+    assert.ok(d > addAt && d < SRC.indexOf('this._lb16(sData, base, len, lo)', addAt));
     const one = SRC.slice(0, d) + 'let len = this._card[m] + 1; if (len > 2) len = len - 2;' + SRC.slice(d + 'const len = this._card[m] + 1;'.length);
     assert.throws(() => census(one), /nearest declaration/);
     // shape two: a helper before successor; _chunkHasLo hands it this._card[m] with no + 1 (len can be 0)

@@ -6,7 +6,7 @@
  *   LIVE    gate exits 0, 4 `VERDICT WITHIN` lines (A2).
  *   PADDED  RoaringSet#has padded at RoaringBytecode.test.js's PAD_FROM anchor (once in LogLogN.js): exit 1 naming has.
  *   STRAY   bc-roar workload + one vEBTree#has call: `has: 2 match(es)` and a FAIL (EXPECTED count is 1).
- *   OFFPIN  judgeMember on the live roar stdout with expected has=453 FAILs (pin 452 is the file text's).
+ *   OFFPIN  judgeMember on the live roar stdout with expected has=446 FAILs (pin 445 is the file text's, B-A10).
  *   NODEV   --node-version v26.8.1 exits 2.   EMPTY  judgeMember('', 0, ...) is not a pass.
  *   TEXT    EXPECTED deepEquals the pins / NAMES / BUDGET / INNER parsed from the TEXT of the four test files;
  *           control: the same parser on text with one pin edited gives a table that is NOT equal.
@@ -102,14 +102,14 @@ test('STRAY: a second same-name compile (vEBTree#has) shows `has: 2 match(es)` a
     assert.ok(j.problems.some((p) => p.startsWith('has: 2 match(es), EXPECTED 1')), JSON.stringify(j.problems));
 });
 
-test('OFFPIN: judgeMember on the live roar stdout passes at has=452 and FAILs at has=453', T, async () => {
+test('OFFPIN: judgeMember on the live roar stdout passes at has=445 and FAILs at has=446', T, async () => {
     const r = await LIVE;
     const m = /^== roar .*$([\s\S]*?)^GATE roar /m.exec(r.so);
     assert.ok(m !== null, 'no roar section in the live gate output');
     const ok = judgeMember(m[1], 0, EXPECTED.roar);
     assert.equal(ok.code, 0, JSON.stringify(ok.problems));
     const off = structuredClone(EXPECTED.roar);
-    off.pins.has = 453;
+    off.pins.has = 446;
     const j = judgeMember(m[1], 0, off);
     assert.equal(j.code, 1);
     assert.ok(j.problems.some((p) => p.startsWith('has: ')), JSON.stringify(j.problems));
@@ -188,7 +188,7 @@ test('TEXT: EXPECTED deepEquals the pins / NAMES / BUDGET / INNER parsed from th
 });
 
 test('TEXT control: the same parser on text with one pin edited is NOT equal to EXPECTED', () => {
-    assert.ok(TEXTS.roar.includes('has: 452,'), 'roar pin text anchor');
-    const edited = Object.assign({}, TEXTS, { roar: TEXTS.roar.replace('has: 452,', 'has: 453,') });
+    assert.ok(TEXTS.roar.includes('has: 445,'), 'roar pin text anchor');
+    const edited = Object.assign({}, TEXTS, { roar: TEXTS.roar.replace('has: 445,', 'has: 446,') });
     assert.notDeepEqual(tableFrom(edited), JSON.parse(JSON.stringify(picked(EXPECTED))));
 });

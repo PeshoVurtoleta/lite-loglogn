@@ -15,38 +15,38 @@
  "space": [
   {
    "U": 65536,
-   "defaultPools": 2315295,
-   "minimalPools": 25385
+   "defaultPools": 2332257,
+   "minimalPools": 25517
   },
   {
    "U": 1048576,
-   "defaultPools": 2315460,
-   "minimalPools": 25550
+   "defaultPools": 2332422,
+   "minimalPools": 25682
   },
   {
    "U": 16777216,
-   "defaultPools": 2318100,
-   "minimalPools": 28190
+   "defaultPools": 2335062,
+   "minimalPools": 28322
   },
   {
    "U": 33554432,
-   "defaultPools": 2320916,
-   "minimalPools": 31006
+   "defaultPools": 2337878,
+   "minimalPools": 31138
   },
   {
    "U": 67108864,
-   "defaultPools": 2326548,
-   "minimalPools": 36638
+   "defaultPools": 2343510,
+   "minimalPools": 36770
   },
   {
    "U": 268435456,
-   "defaultPools": 2360340,
-   "minimalPools": 70430
+   "defaultPools": 2377302,
+   "minimalPools": 70562
   },
   {
    "U": 4294967296,
-   "defaultPools": 3036180,
-   "minimalPools": 746270
+   "defaultPools": 3053142,
+   "minimalPools": 746402
   }
 ],
  "streams": [
@@ -56,7 +56,7 @@
    "seed": 2101,
    "maxS": 64,
    "maxL": 32,
-   "byteLength": 295903,
+   "byteLength": 298081,
    "opsSha": "01c3b3ad",
    "resSha": "8ae46f18",
    "throws": [],
@@ -72,7 +72,7 @@
    "seed": 2102,
    "maxS": 64,
    "maxL": 32,
-   "byteLength": 295936,
+   "byteLength": 298114,
    "opsSha": "5bc23876",
    "resSha": "62c09935",
    "throws": [],
@@ -88,7 +88,7 @@
    "seed": 2103,
    "maxS": 64,
    "maxL": 32,
-   "byteLength": 296068,
+   "byteLength": 298246,
    "opsSha": "f7a9e02d",
    "resSha": "a06f795e",
    "throws": [],
@@ -104,7 +104,7 @@
    "seed": 2104,
    "maxS": 64,
    "maxL": 32,
-   "byteLength": 1016788,
+   "byteLength": 1018966,
    "opsSha": "82ec714b",
    "resSha": "572c4231",
    "throws": ["RangeError: [lite-loglogn] RoaringSet large container pool exhausted (capacity 32); increase pool capacity at construction"

@@ -38,6 +38,7 @@
 
 import { createHash } from 'node:crypto';
 import { runRoaringFuzz, floorMisses } from './roaringFuzz.mjs';
+import { checkLut } from './roaringLut.mjs';
 
 export const LANES = ['F6', 'F8', 'F10', 'B6', 'B8', 'B10', 'M', 'X'];
 export const U32 = 4294967296;
@@ -211,6 +212,7 @@ function checkSummary(rs, c, row, want, cv) {
 }
 
 export function checkSet(rs, md, r, U, cv) {
+    const lutE = checkLut(rs); if (lutE) return lutE;   // B-B2: first (paged sets are the same class and carry _lLut)
     if (rs.size !== md.s.size) return 'size ' + rs.size + ' vs ' + md.s.size;
     const a = md.arr();
     const probes = [0, 1, U - 1, U - 2, 65535, 65536, 65537];

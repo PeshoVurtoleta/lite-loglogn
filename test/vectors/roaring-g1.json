@@ -5,7 +5,7 @@
   "seeds": [1, 2],
   "ops": 1000,
   "every": 100,
-  "byteLength": "shipped = draft - 24 (C-3: `_q` dropped)",
+  "byteLength": "shipped = draft - 24 (C-3: `_q` dropped) + 66 (maxL + 1) (Batch B: `_lLut`, 2 LUT_S B per large slot, LUT_S = 33)",
   "a": "sha256/8 of Part A (rh, op count, per set: size, pool tops, live free lists, _conv, sha256(_top), live chunks [c, kind, slot, card, runs, cMin, cMax, sha256(container)] read at rowOf(s, c))",
   "b": "sha256/8 of Part B (direct only: sha256 of _kind, _slot, _card, _runs, _cMin, _cMax, _sData, _sFree, _lU16, _bSum, _lFree)",
   "rh": "FNV-1a 32 running; tags 1 undef, 2 false, 3 true, 4 + uint32, 5 this, 6 + typeof, 9 + String(n), 7 + name 0 message (throws)",
@@ -17,7 +17,7 @@
       "maxS": 64,
       "maxL": 32,
       "seed": 1,
-      "byteLength": 1016788,
+      "byteLength": 1018966,
       "ops": 5726,
       "checkpoints": [
         {"id":"op100","n":564,"size":[30,8],"a":"cf8473f4","b":"9fe002d3"},
@@ -39,7 +39,7 @@
       "maxS": 64,
       "maxL": 32,
       "seed": 2,
-      "byteLength": 1016788,
+      "byteLength": 1018966,
       "ops": 5696,
       "checkpoints": [
         {"id":"op100","n":561,"size":[29,21],"a":"28f77db8","b":"64d4354c"},
@@ -61,7 +61,7 @@
       "maxS": 16,
       "maxL": 16,
       "seed": 1,
-      "byteLength": 154500,
+      "byteLength": 155622,
       "ops": 5702,
       "checkpoints": [
         {"id":"op100","n":558,"size":[22,40],"a":"3226664d","b":"0cd542e1"},
@@ -83,7 +83,7 @@
       "maxS": 16,
       "maxL": 16,
       "seed": 2,
-      "byteLength": 154500,
+      "byteLength": 155622,
       "ops": 5693,
       "checkpoints": [
         {"id":"op100","n":561,"size":[24,32],"a":"6e237bdd","b":"756e4717"},
@@ -105,7 +105,7 @@
       "maxS": 16,
       "maxL": 16,
       "seed": 1,
-      "byteLength": 154500,
+      "byteLength": 155622,
       "ops": 5705,
       "checkpoints": [
         {"id":"op100","n":558,"size":[16,32],"a":"a6f88d02","b":"aa4df1fd"},
@@ -127,7 +127,7 @@
       "maxS": 16,
       "maxL": 16,
       "seed": 2,
-      "byteLength": 154500,
+      "byteLength": 155622,
       "ops": 5720,
       "checkpoints": [
         {"id":"op100","n":564,"size":[26,32],"a":"7f077851","b":"10a17bb4"},
@@ -149,7 +149,7 @@
       "maxS": 16,
       "maxL": 16,
       "seed": 1,
-      "byteLength": 154500,
+      "byteLength": 155622,
       "ops": 5702,
       "checkpoints": [
         {"id":"op100","n":558,"size":[22,40],"a":"fb02d309","b":"3c0b6046"},
@@ -171,7 +171,7 @@
       "maxS": 16,
       "maxL": 16,
       "seed": 2,
-      "byteLength": 154500,
+      "byteLength": 155622,
       "ops": 5693,
       "checkpoints": [
         {"id":"op100","n":561,"size":[24,32],"a":"b4b1b3d9","b":"3f8006c5"},
@@ -193,7 +193,7 @@
       "maxS": 8,
       "maxL": 8,
       "seed": 1,
-      "byteLength": 85664,
+      "byteLength": 86258,
       "ops": 3230,
       "checkpoints": [
         {"id":"op100","n":273,"size":[12,31],"a":"92c37f99","b":"83cc0cb2"},
@@ -215,7 +215,7 @@
       "maxS": 8,
       "maxL": 8,
       "seed": 2,
-      "byteLength": 85664,
+      "byteLength": 86258,
       "ops": 4922,
       "checkpoints": [
         {"id":"op100","n":462,"size":[7,30],"a":"66bcab72","b":"735c6150"},
@@ -237,7 +237,7 @@
       "maxS": 0,
       "maxL": 24,
       "seed": 1,
-      "byteLength": 220084,
+      "byteLength": 221734,
       "ops": 5702,
       "checkpoints": [
         {"id":"op100","n":558,"size":[26,34],"a":"410d2f61","b":"b308933b"},
@@ -259,7 +259,7 @@
       "maxS": 0,
       "maxL": 24,
       "seed": 2,
-      "byteLength": 220084,
+      "byteLength": 221734,
       "ops": 5717,
       "checkpoints": [
         {"id":"op100","n":561,"size":[1,33],"a":"26e1ce6c","b":"a490c4fa"},
@@ -281,7 +281,7 @@
       "maxS": 16,
       "maxL": 16,
       "seed": 1,
-      "byteLength": 154500,
+      "byteLength": 155622,
       "ops": 2537288,
       "checkpoints": [
         {"id":"op100","n":203467,"size":[15456,4209],"a":"001631ee","b":"6fd815f6"},
@@ -303,7 +303,7 @@
       "maxS": 16,
       "maxL": 16,
       "seed": 2,
-      "byteLength": 154500,
+      "byteLength": 155622,
       "ops": 2967240,
       "checkpoints": [
         {"id":"op100","n":120532,"size":[16940,10956],"a":"1d691c01","b":"bd04f466"},
@@ -325,7 +325,7 @@
       "maxS": 8,
       "maxL": 8,
       "seed": 1,
-      "byteLength": 85664,
+      "byteLength": 86258,
       "ops": 2464965,
       "checkpoints": [
         {"id":"op100","n":132814,"size":[70347,11042],"a":"f6a097d7","b":"84a41651"},
@@ -347,7 +347,7 @@
       "maxS": 8,
       "maxL": 8,
       "seed": 2,
-      "byteLength": 85664,
+      "byteLength": 86258,
       "ops": 1872127,
       "checkpoints": [
         {"id":"op100","n":176686,"size":[61382,16405],"a":"e2cf7eb3","b":"c3f249c2"},
@@ -369,7 +369,7 @@
       "maxS": 64,
       "maxL": 32,
       "seed": 1,
-      "byteLength": 1016788,
+      "byteLength": 1018966,
       "ops": 3877787,
       "checkpoints": [
         {"id":"op100","n":496365,"size":[9756,66619],"a":"13525c88","b":"8b4801dc"},
@@ -391,7 +391,7 @@
       "maxS": 64,
       "maxL": 32,
       "seed": 2,
-      "byteLength": 1016788,
+      "byteLength": 1018966,
       "ops": 2742221,
       "checkpoints": [
         {"id":"op100","n":63895,"size":[13591,16067],"a":"d4ee5039","b":"03713a26"},
@@ -413,7 +413,7 @@
       "maxS": 0,
       "maxL": 24,
       "seed": 1,
-      "byteLength": 220084,
+      "byteLength": 221734,
       "ops": 2468599,
       "checkpoints": [
         {"id":"op100","n":197731,"size":[5551,79137],"a":"575c8b85","b":"272fa8ae"},
@@ -435,7 +435,7 @@
       "maxS": 0,
       "maxL": 24,
       "seed": 2,
-      "byteLength": 220084,
+      "byteLength": 221734,
       "ops": 3428231,
       "checkpoints": [
         {"id":"op100","n":130792,"size":[12019,8715],"a":"91f73ca0","b":"21def15c"},
@@ -457,7 +457,7 @@
       "maxS": 8,
       "maxL": 8,
       "seed": 1,
-      "byteLength": 85664,
+      "byteLength": 86258,
       "ops": 1181667,
       "checkpoints": [
         {"id":"op100","n":192083,"size":[16220,842],"a":"df24fee1","b":"e9eb281e"},
@@ -479,7 +479,7 @@
       "maxS": 8,
       "maxL": 8,
       "seed": 2,
-      "byteLength": 85664,
+      "byteLength": 86258,
       "ops": 1788736,
       "checkpoints": [
         {"id":"op100","n":273310,"size":[65546,65543],"a":"54e5e609","b":"f3a1df0e"},
@@ -501,7 +501,7 @@
       "maxS": 8,
       "maxL": 8,
       "seed": 1,
-      "byteLength": 85664,
+      "byteLength": 86258,
       "ops": 2310439,
       "checkpoints": [
         {"id":"fill","n":121376,"size":[40295,48868],"a":"b6856eb2","b":"687c50b9"},
@@ -524,7 +524,7 @@
       "maxS": 8,
       "maxL": 8,
       "seed": 2,
-      "byteLength": 85664,
+      "byteLength": 86258,
       "ops": 2343359,
       "checkpoints": [
         {"id":"fill","n":89717,"size":[25910,60541],"a":"594b25c7","b":"e0e90425"},
@@ -547,7 +547,7 @@
       "maxS": 8,
       "maxL": 8,
       "seed": 1,
-      "byteLength": 806516,
+      "byteLength": 807110,
       "ops": 2183728,
       "checkpoints": [
         {"id":"fill","n":114526,"size":[58791,55735],"a":"55967fc3","b":"2509e855"},
@@ -570,7 +570,7 @@
       "maxS": 8,
       "maxL": 8,
       "seed": 2,
-      "byteLength": 806516,
+      "byteLength": 807110,
       "ops": 2248985,
       "checkpoints": [
         {"id":"fill","n":95277,"size":[59825,35452],"a":"18bbd8cd","b":"5e2cfae0"},
@@ -593,7 +593,7 @@
       "maxS": 0,
       "maxL": 1,
       "seed": null,
-      "byteLength": 25550,
+      "byteLength": 25682,
       "ops": 44,
       "checkpoints": [
         {"id":"before","n":3,"size":[3,0],"a":"3def72b7","b":"9d57d7aa"},
@@ -608,7 +608,7 @@
       "maxS": 1,
       "maxL": 1,
       "seed": null,
-      "byteLength": 25680,
+      "byteLength": 25812,
       "ops": 102,
       "checkpoints": [
         {"id":"before","n":66,"size":[66,0],"a":"292e5189","b":"3d54ddcf"},
@@ -623,7 +623,7 @@
       "maxS": 0,
       "maxL": 1,
       "seed": null,
-      "byteLength": 25550,
+      "byteLength": 25682,
       "ops": 65597,
       "checkpoints": [
         {"id":"before","n":65539,"size":[65538,0],"a":"2e0c0d2c","b":"76a49c7a"},
@@ -639,7 +639,7 @@
       "maxS": 1,
       "maxL": 1,
       "seed": null,
-      "byteLength": 25680,
+      "byteLength": 25812,
       "ops": 139,
       "checkpoints": [
         {"id":"before","n":99,"size":[98,0],"a":"816b60f1","b":"946fcf56"},
@@ -655,7 +655,7 @@
       "maxS": 4,
       "maxL": 4,
       "seed": null,
-      "byteLength": 51444,
+      "byteLength": 51774,
       "ops": 131129,
       "checkpoints": [
         {"id":"full","n":65536,"size":[65536,0],"a":"e8ea5bb6","b":"da82ad95"},
@@ -672,7 +672,7 @@
       "maxS": 4,
       "maxL": 4,
       "seed": null,
-      "byteLength": 51444,
+      "byteLength": 51774,
       "ops": 15993,
       "checkpoints": [
         {"id":"opt-4-5","n":5503,"size":[5500,0],"a":"28ca4288","b":"e6106dcb"},
@@ -687,7 +687,7 @@
       "maxS": 4,
       "maxL": 8,
       "seed": null,
-      "byteLength": 85276,
+      "byteLength": 85870,
       "ops": 4500,
       "checkpoints": [
         {"id":"array-tie","n":81,"size":[80,0],"a":"305acaeb","b":"98ddcdf7"},
@@ -706,7 +706,7 @@
       "maxS": 4,
       "maxL": 4,
       "seed": null,
-      "byteLength": 51444,
+      "byteLength": 51774,
       "ops": 6308,
       "checkpoints": [
         {"id":"array-70","n":70,"size":[70,0],"a":"091a31ad","b":"a3290c70"},
@@ -732,7 +732,7 @@
       "maxS": 4,
       "maxL": 4,
       "seed": null,
-      "byteLength": 51444,
+      "byteLength": 51774,
       "ops": 74728,
       "checkpoints": [
         {"id":"built","n":74608,"size":[74607,0],"a":"f15b0a74","b":"3e708467"},
@@ -748,7 +748,7 @@
       "maxS": 4,
       "maxL": 4,
       "seed": null,
-      "byteLength": 772164,
+      "byteLength": 772494,
       "ops": 292,
       "checkpoints": [
         {"id":"added","n":98,"size":[10,0],"a":"605c705e","b":"027c42d6"},
@@ -764,7 +764,7 @@
       "maxS": 2,
       "maxL": 2,
       "seed": null,
-      "byteLength": 34114,
+      "byteLength": 34312,
       "ops": 44,
       "checkpoints": [
         {"id":"added","n":3,"size":[3,0],"a":"03f3edaf","b":"e9821fbf"},
@@ -779,7 +779,7 @@
       "maxS": 4,
       "maxL": 4,
       "seed": null,
-      "byteLength": 51444,
+      "byteLength": 51774,
       "ops": 76,
       "checkpoints": [
         {"id":"bad","n":72,"size":[2,0],"a":"d851ddcd","b":"7a908b84"},
@@ -793,7 +793,7 @@
       "maxS": 1,
       "maxL": 1,
       "seed": null,
-      "byteLength": 746400,
+      "byteLength": 746532,
       "ops": 26,
       "checkpoints": [
         {"id":"bad","n":26,"size":[1,0],"a":"b2c449fc","b":"5a090148"}

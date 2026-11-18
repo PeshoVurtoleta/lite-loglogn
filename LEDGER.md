@@ -8,7 +8,8 @@ cleared.*
 
 Numbering note: entries are numbered once, in section order (A #1-#16, B #17-#29, C #30-#39, D
 #40-#46, #54); #55 is at the end of section A; #47-#51 are the 2026-11-06 pre-release audit (end of
-section B); #52 is in section C (after #39). A new entry takes the next free number (#53 on) and is placed at the end of its
+section B); #52 and #53 are in section C (after #39). #56 and #57 are at the end of section B (after #51); #58 is at the end of
+section C (after #53). A new entry takes the next free number (#59 on) and is placed at the end of its
 section; existing numbers never move. Commit ids are as on `main` after the maintainer's
 message rewrites (see #42); a pre-rewrite id appears only in #42, as the id that moved
 (a57c46f, f480ab4, 5601706 are not on main). `.handoff/` is gitignored: its paths resolve in
@@ -363,6 +364,23 @@ Sources: audit/2026-11-06/TRIAGE.md; SPEC A19 (C-27 amended, C-28, C-29).
 - Rule: a release audit runs >= 2 independent auditors on one frozen snapshot, then a triage
   that re-runs every reproduction.
 
+### #56 -- A selftest injection bent its own copy, not the object production times *(FIXED 2026-11-18, B-B4 r2 + fix round, ab.mjs fe36d77b -> ff91a911, review r3 APPROVED; timed selftest PENDING)*
+- `bent-bprime` (ab.mjs :1092, fe36d77b) built a separate bent column, `column(bFile, bp.concat(bent))`, while the P5 run timed the unbent `bprime` object (`{ ...bprime }`).
+  Mutant `const bprime = column(bFile, [], "B'")` (P5 = B5, no B' at all) still exited ORACLE: survived (`b-b4/review-r1/REVIEW.md` blocker 1).
+- Fix (B-A11 literal (1)): bend the P5 object itself, `col: { ...bprime, name: 'P-P5', text: bent.length === 0 ? bprime.text : applySubs('P-P5', bprime.text, bent) }`.
+  Proven in scratch on fe36d77b (`b-b4/review-r1/fixcheck.log`: row still ORACLE, the mutant now ANCHOR); on r2 the row exits ORACLE (83cc75c0) and the mutant exits ANCHOR (`P-P5: sub`) at step t2, before the B-6 check; on 83cc75c0 the B-6 check fires first (`B': 0 x _lbArrBr`) (`b-b4/r2/mutants.log`, T2).
+- Rule (Law 1): an injection must go through the object production uses; a fault bent into a private copy proves the copy, not the gate.
+- Sources: `.handoff/evidence/roaring-search/b-b4/review-r1/REVIEW.md`, `b-b4/review-r1/fixcheck.log`, `b-b4/r2/mutants.log`, `b-b4/review-r2/REVIEW.md` (r3), `.handoff/PLAN-roaring-search.md` B-A11 / C-30.
+
+### #57 -- A mutant judge that accepted either of two oracles let one wiring go *(FIXED 2026-11-18, B-B2 review r2)*
+- B-B2 mutant M2 (E3 `_lutBuild` skipped in `_demoteBitmapToArray`) was judged killed by a `lut-inv` reason from EITHER the fuzz checkSet or the scripted rows (`test/RoaringLut.test.js` :82 is its row, `lut` mode).
+  M2 is also killed by the scripted E3 rows; the fuzz checkSet emits `lut-inv` for it in 4 SCEN rows (`run spill on add`, `run spill on delete`, `edge 2048/2049 + walk down`, `best hysteresis + vf edges`; `b-b2/review-r1/m2fuzz.log`).
+  So with checkLut's fuzz wiring removed (review's CL8) M2 stayed green; only M1 / M3 caught it (`REVIEW.md` r1).
+- Review r1 REJECTED, CLASS LITERAL (spec B6 says "from the fuzz checkSet"). Fixed by naming the oracle per mutant: M1 / M2 / M3 now require `r.fuzzFails.some(/lut-inv/)`; the scripted rows stay as extra E-site coverage.
+  Review r2 APPROVED (51 pass / 0 fail, 4 files): CL8 is now caught by M1, M2 and M3.
+- Rule (Law 1): name the oracle per mutant; an "either" judge lets one oracle's wiring be removed silently.
+- Sources: `.handoff/evidence/roaring-search/b-b2/review-r1/REVIEW.md`, `b-b2/review-r2/REVIEW.md`, `b-b2/B-B2.md`, `test/RoaringLut.test.js` :82.
+
 ---
 
 ## C. Measurement lessons
@@ -480,6 +498,17 @@ Sources: audit/2026-11-06/TRIAGE.md; SPEC A19 (C-27 amended, C-28, C-29).
 - Provenance: Apple M4 Pro only, V8 14.6. Two runs of each rung: first P0 QUIET, P1 / P2 / P2b PRELIMINARY (load1 2.95..4.05); then all four in one `quiet-lock run --strict` hold, 2026-11-10 00:21..00:24Z, exit 0, selftest 5 / 5, host QUIET at the lock (load1 2.86, baseline 2.21); load1 2.81 at the first PROV line and 3.19..3.78 at the later ones (the run itself included), one other node at 12.8% at one PROV pair (`logs/strict-1.log`). The figures above are the first run; the strict run reads P0 1.239 / 1.147 / 1.117, rep 0.411 / 0.465 / 0.493, twin 1.188 / 1.182 / 1.133, `jfed` 1.186 / 1.166 / 1.118, `jfree` 0.910 / 0.746 / 0.880, new column drop 15.9 to 41.1 ns. All 12 kill-rule verdicts match between the two runs.
   A branch-prediction or memory-ordering finding does not transfer to another CPU by assumption. Not fixed: the maintainer accepted the cost ("Accept, do Batch B", 2026-11-10), so it stands as Batch B's baseline. Reopening it needs a PROPOSAL inside `_lb16 <= 94` and `has` 452 B.
 - Sources: `.handoff/research/roaring-pair/` (INTAKE-2026-11-09.md, PROGRESS.md, pair-lab.mjs, logs/p0-1.log, p1-1.log, p2-1.log, p2b-1.log, inl-*.log); RESEARCH.md section 18.
+
+### #58 -- A control whose premise is a speed relation between two builds died when the engine got faster *(FIXED 2026-11-18, B-B4 r2 + fix round, ab.mjs fe36d77b -> ff91a911, review r3 APPROVED; timed selftest PENDING)*
+- The selftest row `slowed-tree` timed the tree plus a 128-iteration spin (SLOW - A ~= 43 ns, the spin's cost) against frozen baa2818d, on the premise tree ~= frozen, so the spin alone decides the verdict.
+  On the Batch B tree (0c946a9, LogLogN.js c435f38c) that premise is gone: the tree reads ~2.4x faster than frozen on PRELIMINARY runs (review r1's inference from the 43 ns spin; `pred-hit:2048` reads tree/frozen 0.316 in the same runs), so tree + spin lands on frozen.
+- Measured: `has-miss:4095` tree/frozen 0.985 [0.983..0.987] (harness a8d2818f, `slowed-frozen.log`), 1.020 [1.007..1.030] (harness fe36d77b, `slowed-new.log`), 0.977 (selftest, from review r1); AA in band 4 / 4 per log (0.980..1.022 across the two logs),
+  SLOW alive (1.47..2.10 across all lanes), exit 0, so the measurement held and the row was dead by design. All three reads are PRELIMINARY (load1 7.63 / 11.31 / 9.32, the last `b-b4/selftest.log`; baseline 2.21); no number here is a timing claim about the engine.
+- The reader (ab.mjs :1352, fe36d77b) labelled that exit-0, in-band, SLOW-alive miss LOAD-DEFEATED (= PENDING): a design failure hidden as host noise. T-A5 (iii) cites the row as part of mode b's FAIL-side proof, so that leg was missing.
+- Fix, ruled by the maintainer ("Twin baseline", 2026-11-18; PLAN-roaring-search.md B-A11 / CURRENT C-30): time tree + spin against an unmodified TWIN of the same text through the same lane runner. Exit 0 with AA in band and SLOW alive but the ratio missed = FAIL.
+  On r2 the teeth are in-process: restoring the old reading (exit-0 miss = LOAD-DEFEATED), dropping the band check, the exit-2 branch or the lane-set check each exits CLASSIFIER (`b-b4/r2/mutants.log`, T1 rows). The exit-2 half was still open at ff91a911 (every VOID reason read LOAD-DEFEATED); the maintainer ruled a deterministic VOID (ALLOC, NOT-TF, NAN, EMPTY, GC-WINDOW) reads FAIL (B-A13 (2), C-47); unit B-B4b (ab.mjs 8b8da2f8, review r2 APPROVED 2026-11-18) closes it once installed.
+- Rule (Law 6, Law 1): a control whose premise is a speed relation between two builds is void the day the engine moves; build the control against a twin of the same text, and treat an in-band, alive-control miss as FAIL, never as load.
+- Sources: `.handoff/evidence/roaring-search/b-b4/review-r1/REVIEW.md` (blocker 3), `b-b4/slowed-frozen.log`, `b-b4/slowed-new.log`, `b-b4/selftest.log`, `b-b4/r2/mutants.log`, `b-b4/review-r2/REVIEW.md` (r3), `b-b4b/review-r1/REVIEW.md` (r2), `.handoff/PLAN-roaring-search.md` B-A11 / C-30 / B-A13 / C-47.
 
 ---
 

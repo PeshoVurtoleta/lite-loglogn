@@ -1205,6 +1205,11 @@ which fits this family's bounded-in-U theme (section 2).
     for lite-loglogn, lite-fastbit32 (1.8.0 intake, `../LiteFastBit32/ROADMAP.md` "1.8.0 candidate: word ops")
     and lite-o1 BitSet (`../LiteO1/ROADMAP.md`, same note). FastBit1024 copied this package's names (FastBit
     RESEARCH 16), so the three should not diverge.
+  - **RULED 2026-11-22 (maintainer, in the lite-fastbit32 1.8.0 research handshake,
+    `../LiteFastBit32/.handoff/PROPOSAL-word-ops-1.8.md` section 7): "symmetricDifferenceSize (Recommended)".**
+    The count is `symmetricDifferenceSize` here (RoaringSet R2, plus the StratifiedBitset counting forms), on
+    FastBit32 / FastBit64 / FastBit1024, and on lite-o1 BitSet Q3. (Rejected: "xorSize"; "Split by class
+    family".) Binding; do not re-ask. The operation keeps the name `xor`.
 - **S-H1 StratifiedBitset [min, max] headers (candidate, 2026-11-02, RESEARCH.md 15.4).** min / max in 1
   read (from 4 - 7), out-of-range successor / predecessor in 1 read; two compares per add, a bounded
   re-search when the min or max is deleted. The B5 count gate and the RESEARCH.md 14.8 sweep have measured

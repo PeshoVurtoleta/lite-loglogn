@@ -22,8 +22,19 @@
  * boundary 1..31 = 96 `_lU16`); the 4,097th add builds nothing (array -> bitmap). Derivation: B-B3b.md.
  * The two last-key has rows (small-64 c7:64515, full-4096 c7:65523; PLAN-roaring-search A4) are not cut from a draft:
  * both sets are typed from the branchless `_lb16` formula, ceil(log2 len) + 1 search reads + the equality read.
+ * RS1 skew rows (unit RS1-ROWS, maintainer ruling 2026-12-06; .handoff/evidence/roaring-search/rs1/RS1.md "Nominal"):
+ * the SEARCHED worst of a 4,096-key array under the offset LUT, on rs1-skew-4096-b13-hole (2,047 keys in bucket 13
+ * with a hole at lo 27647 + 2,049 spread over the other buckets), at the RS1 sweep-worst arguments. Both sets are
+ * typed BY HAND from the engine text, never read back: w = keys in lo's bucket = 2,047, L = ceil(log2 w) = 11
+ * (`_lb16` / `_lbArr` loop L reads + 1 final probe). has = `_kind _slot _card` 3 + `_lLut` 2 + `_lU16` L + 2 (+ the
+ * equality read) = 18; successor (q in (min, max]) = `_kind _cMin _cMax _slot` 4 + `_lLut` 2 + `_lU16` L + 2 (+ the
+ * result read) = 19; predecessor (q = the hole, in [min, max)) = 4 + 2 + `_lU16` L + 3 (+ equality + j - 1 on a
+ * miss) = 20; paged +1 `_dir` (one `_mi`) = 19 / 20 / 21 -- the D3 ceiling (w <= 2,048). They equal RS1's
+ * logs/b-direct-s1.json / b-paged-s1.json worst rows. Frozen A (d81415c, no LUT) reads 17 / 19 / 20 there with
+ * `_card` on every op and 14 / 14 / 15 `_lU16`, no `_lLut`: the has total and all three per-field LEDGER strings fail.
  * Rows: has / successor / predecessor / min / max on singleton, small-64, full-4096, bmp-4097,
- * bmp-poles-4098, full-65536, runs-2048 (at the R0 worst argument); min / max on empty; the conversion rows
+ * bmp-poles-4098, full-65536, runs-2048 (at the R0 worst argument); has / successor / predecessor on
+ * rs1-skew-4096-b13-hole (at the RS1 worst argument); min / max on empty; the conversion rows
  * (65th add, 4,097th add, bitmap delete of `_cMax` / `_cMin`, FULL delete, singleton delete (paged: page
  * free), runs-2048 add spill, run-split delete spill). No addRange / runOptimize rows (SPEC C-12).
  * Paged cost: every non-empty row reads +1..+4 over direct (u1-bestp); empty rows 0 / 0.
@@ -177,6 +188,16 @@ const LEDGER = {
     'full-4096 has c7:65523': [
         'r14 _kind:1 _slot:1 _card:1 _lU16:9 _lLut:2 | w0 | m0',
         'r15 _dir:1 _kind:1 _slot:1 _card:1 _lU16:9 _lLut:2 | w0 | m0'],
+    // RS1 skew rows, typed from the D3 formula (header): w = 2,047, L = 11; `_lU16` L + 2 / L + 2 / L + 3
+    'rs1-skew-4096-b13-hole has c7:26624': [
+        'r18 _kind:1 _slot:1 _card:1 _lU16:13 _lLut:2 | w0 | m0',
+        'r19 _dir:1 _kind:1 _slot:1 _card:1 _lU16:13 _lLut:2 | w0 | m0'],
+    'rs1-skew-4096-b13-hole successor c7:26623': [
+        'r19 _kind:1 _slot:1 _cMin:1 _cMax:1 _lU16:13 _lLut:2 | w0 | m0',
+        'r20 _dir:1 _kind:1 _slot:1 _cMin:1 _cMax:1 _lU16:13 _lLut:2 | w0 | m0'],
+    'rs1-skew-4096-b13-hole predecessor c7:27648': [
+        'r20 _kind:1 _slot:1 _cMin:1 _cMax:1 _lU16:14 _lLut:2 | w0 | m0',
+        'r21 _dir:1 _kind:1 _slot:1 _cMin:1 _cMax:1 _lU16:14 _lLut:2 | w0 | m0'],
     'runs-2048 has c7:0': [
         'r28 _kind:1 _slot:1 _runs:1 _lU16:25 | w0 | m0',
         'r29 _dir:1 _kind:1 _slot:1 _runs:1 _lU16:25 | w0 | m0'],
@@ -216,6 +237,10 @@ const HAND = {
     'runs-2048 has c7:0': [28, 29],
     'small-64 has c7:64515': [11, 12],
     'full-4096 has c7:65523': [14, 15],
+    // RS1 skew rows: L + 7 / L + 8 / L + 9 at L = 11, paged +1 (maintainer ruling 2026-12-06)
+    'rs1-skew-4096-b13-hole has c7:26624': [18, 19],
+    'rs1-skew-4096-b13-hole successor c7:26623': [19, 20],
+    'rs1-skew-4096-b13-hole predecessor c7:27648': [20, 21],
     'small-64 successor c7:31': [13, 14],
     'full-4096 successor c7:3': [15, 16],
     'runs-2048 successor c7:0': [30, 31],
@@ -384,7 +409,7 @@ test('LEDGER holds exactly one [direct, paged] literal per ROW; no addRange / ru
         for (const s of LEDGER[id]) assert.match(s, /^r\d+( _\w+:\d+)* \| w\d+( _\w+:\d+)* \| m\d+( _\w+:\d+)*$/, id);
     }
     for (const r of ROWS) assert.ok(['has', 'add', 'delete', 'successor', 'predecessor', 'min', 'max'].includes(r.op), r.id);
-    assert.equal(ids.length, 48);
+    assert.equal(ids.length, 51);
 });
 
 test('HAND (PROPOSAL 2.3 / A-1 / A-2 read totals) == LEDGER read totals; A-2 field and move cells', () => {
@@ -397,13 +422,21 @@ test('HAND (PROPOSAL 2.3 / A-1 / A-2 read totals) == LEDGER read totals; A-2 fie
             n++;
         }
     }
-    assert.equal(n, 64, 'HAND cells checked');
+    assert.equal(n, 70, 'HAND cells checked');
     // A-2: the bmp-poles-4098 in-chunk bitmap searches read `_lU32` 2 + `_bSum` 4; singleton delete moves 0 / 768
     for (const id of ['bmp-poles-4098 successor c7:4095', 'bmp-poles-4098 predecessor c7:63486']) {
         for (const s of LEDGER[id]) assert.match(s, / _lU32:2 _bSum:4 \|/, id);
     }
     assert.match(LEDGER['singleton delete c7:12345'][0], / \| m0$/);
     assert.match(LEDGER['singleton delete c7:12345'][1], / \| m768 _slot:256 _cMin:256 _cMax:256$/);
+    // RS1 skew rows: every search reads `_lLut` 2 and 13 / 13 / 14 `_lU16`; only has reads `_card` (frozen A reads
+    // `_card` on all three, 14 / 14 / 15 `_lU16` and no `_lLut`, so these cells fail it even where A's totals match)
+    for (const [op, lu, card] of [['has c7:26624', 13, true], ['successor c7:26623', 13, false], ['predecessor c7:27648', 14, false]]) {
+        for (const s of LEDGER['rs1-skew-4096-b13-hole ' + op]) {
+            assert.match(s, new RegExp(' _lU16:' + lu + ' _lLut:2 \\| w0 \\| m0$'), op);
+            assert.equal(/ _card:1 /.test(s), card, op + ' _card');
+        }
+    }
 });
 
 test('LEDGER paged read cost: +1..+4 over direct on every non-empty row; empty rows 0 / 0 (u1-bestp, G4 <-> G2 seam)', () => {

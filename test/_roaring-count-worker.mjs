@@ -32,7 +32,9 @@
  * undo: any changed field or scalar (an uncounted or scalar write) = FAIL.
  *
  * Shapes are KEY SETS built through the public API only (clear(), add the sorted `pre` keys, runOptimize()
- * when `opt`, add the `post` keys); the key sets are the R0 count-harness shapes (same names). Every answer is
+ * when `opt`, add the `post` keys); the key sets are the R0 count-harness shapes (same names), plus one RS1 shape
+ * (rs1-skew-4096-b13-hole, the key set of .handoff/evidence/roaring-search/rs1/count-harness.rs1.mjs --extra,
+ * same name). Every answer is
  * checked against a sorted-array model (has / successor / predecessor / min / max; add returns this, size,
  * has, the neighbours; delete's boolean, size, has, the neighbours). `inst.paged` must equal the job layout.
  *
@@ -306,6 +308,9 @@ const evenly = (c, n, off) => { const o = []; for (let i = 0; i < n; i++) o.push
 const range = (c, a, b) => { const o = []; for (let lo = a; lo <= b; lo++) o.push(K(c, lo)); return o; };
 const runsKeys = (c, runs) => { const o = []; for (const [s, n] of runs) for (let i = 0; i < n; i++) o.push(K(c, s + i)); return o; };
 const stride = (R, step, cnt, off) => { const o = []; for (let i = 0; i < R; i++) o.push([off + i * step, cnt]); return o; };
+// n keys of chunk c spread evenly over every lo outside LUT bucket u (count-harness.rs1.mjs `outsideBucket`, verbatim)
+const outsideBucket = (c, u, n) => { const pool = []; for (let lo = 0; lo < 65536; lo++) if ((lo >>> 11) !== u) pool.push(lo); const o = []; for (let i = 0; i < n; i++) o.push(K(c, pool[Math.floor((i * pool.length) / n)])); return o; };
+const RS1_HOLE = 13 * 2048 + 1023;
 
 export const SHAPES = {
     'empty': () => ({ pre: [], opt: false, post: [] }),
@@ -317,6 +322,10 @@ export const SHAPES = {
     'full-65536': () => ({ pre: range(C0, 0, 65535), opt: false, post: [] }),
     // 2,047 runs of 3 keys every 32 (runOptimize) + an isolated key: 2,048 runs (a runs container)
     'runs-2048': () => ({ pre: runsKeys(C0, stride(2047, 32, 3, 0)), opt: true, post: [K(C0, 65500)] }),
+    // RS1: offset-LUT bucket 13 (lo 26624..28671; bucket = lo >>> 11, LUT_T = 5) holds 2,047 keys (hole at lo 27647)
+    // + 2,049 keys spread evenly over the other 31 buckets = 4,096 keys, one array container with w = 2,047 in bucket 13
+    'rs1-skew-4096-b13-hole': () => ({ pre: range(C0, 13 * 2048, 13 * 2048 + 2047).filter((x) => x !== K(C0, RS1_HOLE))
+        .concat(outsideBucket(C0, 13, 2049)).sort((a, b) => a - b), opt: false, post: [] }),
 };
 
 // --- rows ------------------------------------------------------------------------------------------------------
@@ -364,6 +373,11 @@ ROWS.push(row('runs-2048', 'delete', 7, 1, 'runs-2048 / delete / conv delete run
 // branchless _lb16: the last key of a 2^k array reads ceil(log2 len) + 1 keys (a branchy search reads 6 / 12 there)
 ROWS.push(row('small-64', 'has', 7, 64515, null, 'last key (63 * 1024 + 3): 7 search reads + the equality read, R0 had no row at this argument', true));
 ROWS.push(row('full-4096', 'has', 7, 65523, null, 'last key (4095 * 16 + 3): 2 _lLut reads, 8 search reads in its 128-key bucket + the equality read (Batch B, T = 5), R0 had no row at this argument', true));
+// RS1 searched worst of a 4,096-key array under the offset LUT (ref = the RS1 JSON row id, logs/b-direct-s1.json /
+// b-paged-s1.json; each argument is the RS1 sweep worst): w = 2,047 keys in bucket 13, L = ceil(log2 w) = 11
+ROWS.push(row('rs1-skew-4096-b13-hole', 'has', 7, 26624, null, 'first key of bucket 13: 2 _lLut + 11 loop + 1 final + 1 equality _lU16 (L + 2)'));
+ROWS.push(row('rs1-skew-4096-b13-hole', 'successor', 7, 26623, null, 'q = lo 26624 in (min, max]: 2 _lLut + 11 loop + 1 final + 1 result _lU16 (L + 2), no _card'));
+ROWS.push(row('rs1-skew-4096-b13-hole', 'predecessor', 7, 27648, null, 'q = lo 27647, the hole: 2 _lLut + 11 loop + 1 final + equality + j - 1 _lU16 (L + 3, a miss), no _card'));
 
 // --- model (sorted Float64Array; independent of every RoaringSet internal) -----------------------------------
 

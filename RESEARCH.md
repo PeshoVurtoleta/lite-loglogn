@@ -2037,3 +2037,26 @@ CL's linear scan fades at 4,096 keys (about 128 keys per bucket), as the INTAKE 
 than Batch A on add + delete; CL is faster there at 512 / 2,048 keys, which fits D3's dropped `_topClear`, though no run
 isolates that link. These are research numbers from probe builds; Batch B's own A/B (PROPOSAL Q2's g >= 1.10 on the
 mixed 4:1 stream) remains the shipping gate. PROPOSAL-roaring-search.md section 8 holds the Q-ids.
+
+## 22. B' column -- a branchy `_lbArr` loop for add / delete (Batch B mode b, 2026-11-26) -- NOT FASTER
+
+Question. Batch B's `add` / `delete` search the LUT bucket with the branchless `_lbArr` (LEDGER #53 names the cost of a branchless search feeding the move). Does the old branchy baa2818d loop over the bucket [b, b + w), used in `add` / `delete` only, read faster than B on the add + delete pair lanes (LiteBisect R-3, this site only)? REPORTED; B' never ships and is not in README / llms.txt / .d.ts / CHANGELOG (PLAN C-31).
+
+Method. Mode b, two planned `quiet-lock run --strict` runs, harness ab.mjs 5e6cda3d, K = 11, C = 3 compilations per column, NQ = 262144, Node v26.8.2, one CPU (Apple M4 Pro). Builds: A d81415c / 013f97a9 (Batch A), B 0c946a9 / c435f38c (T = 5), B' = B5 + bprime-patch.json d2454463 (3 anchored substitutions: `_lbArrBr` = `_lbArr` through `if (w === 0) return b;`, then the baa2818d branchy loop; add / delete call it), composed 1c388df9. Columns A, B5, P5 (= B'), AA (twin of B5), SLOW (B5 + spin at the `_lbArr` header); lanes `pair:32 / 128 / 512 / 2048 / 4095 / mixed`; per lane the median of per-round medians [q1..q3]. FASTER iff every conclusive lane reads FASTER and >= 4 of 6 are conclusive, in BOTH runs. Run 4 2026-11-26 09:25Z (QUIET, load1 1.90, baseline 2.34; header also records another node at 10.8%), run 5 16:02Z (QUIET, load1 1.68, busy none); both exit 0 (`.handoff/evidence/roaring-search/mode-b/run4.log`, `run5.log`; run3 exit 76 NOISY measured nothing).
+
+P5 / B5 per pair lane (ratio < 1 would mean B' faster), median [q1..q3] and the harness word, from the RESULT pair lines:
+
+| lane | run 4 | run 5 |
+|---|---|---|
+| pair:32 | 1.023 [1.013..1.029] WITHIN | 1.030 [1.025..1.046] WITHIN |
+| pair:128 | 1.041 [1.040..1.055] WITHIN | 1.057 [1.028..1.066] SLOWER |
+| pair:512 | 1.057 [1.054..1.063] SLOWER | 1.062 [1.030..1.082] SLOWER |
+| pair:2048 | 1.046 [1.041..1.074] WITHIN | 1.064 [1.055..1.080] SLOWER |
+| pair:4095 | 1.032 [1.021..1.048] WITHIN | 1.027 [0.996..1.037] WITHIN |
+| pair:mixed | 1.100 [1.080..1.108] SLOWER | 1.080 [1.061..1.121] SLOWER |
+
+Controls, same lines: A/A 0.990..1.006 (run 4), 0.983..1.009 (run 5), all in band; SLOW 1.770..2.966 (run 4), 1.751..3.020 (run 5), all alive; B/op 0.0000 on every column. For reference B5 / A reads 0.868..1.086 (run 4) and 0.849..1.083 (run 5) (below 1 = B faster than A; pair:32 is the only lane above 1).
+
+Verdict. Both logs end `RESULT B' NOT FASTER (6/6 conclusive, 0 FASTER; ...)`. Worst lane: pair:mixed, P5 / B5 1.100 (run 4) and 1.080 (run 5). Words are WITHIN or SLOWER on every lane in both runs, never FASTER. The A/B verdict is unaffected (Q2: g 1.191 [1.172..1.206] and 1.211 [1.194..1.218], both PASS; B' is outside it). Per the B-A1 ruling no PROPOSAL follows.
+
+What this does not show. One CPU (Apple M4 Pro), one Node / V8, two runs; it answers R-3 for the `_lbArr` calls in add / delete only. It does not show that branchy loses on another CPU or at another site, and it is not a law about branchy vs branchless search; a branch-prediction finding does not transfer by assumption (LEDGER #53). The WITHIN words say the harness could not separate B' from B on those lanes, not that they are equal. Recorded in LEDGER #59.

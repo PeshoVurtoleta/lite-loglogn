@@ -9,7 +9,7 @@ cleared.*
 Numbering note: entries are numbered once, in section order (A #1-#16, B #17-#29, C #30-#39, D
 #40-#46, #54); #55 is at the end of section A; #47-#51 are the 2026-11-06 pre-release audit (end of
 section B); #52 and #53 are in section C (after #39). #56 and #57 are at the end of section B (after #51); #58 is at the end of
-section C (after #53). A new entry takes the next free number (#59 on) and is placed at the end of its
+section C (after #53). #59 is at the end of section A (after #55); #60 at the end of section B (after #57); #61 and #62 at the end of section C (after #58). A new entry takes the next free number (#63 on) and is placed at the end of its
 section; existing numbers never move. Commit ids are as on `main` after the maintainer's
 message rewrites (see #42); a pre-rewrite id appears only in #42, as the id that moved
 (a57c46f, f480ab4, 5601706 are not on main). `.handoff/` is gitignored: its paths resolve in
@@ -28,7 +28,7 @@ vEB PLAN A9, vEB PLAN C-19).
 1. **A gate fails open until a control proves it closed.** Every checker row needs a control
    that fails on that row alone; an unknown kind, a NaN, a write undone before the compare, a
    crashed or timed-out mutant is a FAIL, never a pass. An exemption outlives the line it
-   excused unless a must-fail deletes it with that line. *(#22, #23, #24, #25, #26, #28, #49)*
+   excused unless a must-fail deletes it with that line. *(#22, #23, #24, #25, #26, #28, #49, #60, #61)*
 2. **An expected value never comes from the thing it checks.** Not from the code or list under
    test, not from a constant, not from one PRNG stream that also draws the ops. *(#27, #46)*
 3. **Bytes in a hot body are the budget.** A dead exit, an inline `instanceof`, an early reject
@@ -40,7 +40,7 @@ vEB PLAN A9, vEB PLAN C-19).
    loses to one that pays per live chunk, even at +1 to +4 reads. *(#1, #4, #9)*
 6. **A timing verdict is only as good as its control's isolation and the host state.** A
    shared instance, a lane-structural probe drift or a loaded host each moved a verdict; quote
-   ranges across runs, never one run. *(#31, #33, #34)*
+   ranges across runs, never one run. *(#31, #33, #34, #61, #62)*
 7. **Timers and floors come from a measured worst, with headroom, on the build they guard.**
    *(#32, #37)*
 8. **Counts, traces and searches each prove one thing.** Counts are not time; EXPECTED is not
@@ -205,6 +205,13 @@ vEB PLAN A9, vEB PLAN C-19).
 - Sources: `.handoff/evidence/roaring-search/b-b1/S1.md`; `.handoff/rejected/roaring-lut-b1/`; PLAN-roaring-search.md B-A2,
   B-A8; `.handoff/research/roaring-lut/` (INTAKE-2026-11-18.md, PROGRESS.md, r1-sizes.mjs, logs/r1-sizes-2.log, r2/R2.md,
   r3/R3.md, r3/logs/prelim.log, r3/logs/strict.log); RESEARCH.md section 21; PROPOSAL-roaring-search.md section 8.
+
+### #59 -- B': a branchy `_lbArr` loop in add / delete read NOT FASTER than Batch B's branchless one *(REPORTED 2026-11-26, mode b strict runs 4 + 5, harness 5e6cda3d)*
+- Question (LiteBisect R-3, this site only): with the LUT in place, does the old branchy baa2818d loop over the bucket [b, b + w), in `add` / `delete` only, beat B's branchless `_lbArr`? Third build B' (`_lbArr` + `_lbArrBr`, bprime-patch.json d2454463, composed LogLogN.bprime.js 1c388df9), a REPORTED column beside A 013f97a9 and B c435f38c; it never ships (C-31). Maintainer's B-A1 ruling: if B' beat B on the pair lanes in both strict runs, adopting it would be a separate PROPOSAL; it did not.
+- Measured (`mode-b/run4.log`, `run5.log`, both exit 0, host QUIET at the lock: load1 1.90 / 1.68, baseline 2.34; run4's header also records one node at 10.8% at start; Node v26.8.2, one CPU, Apple M4 Pro). P5/B5 per pair lane `[q1..q3]`, run4 then run5: pair:32 1.023 [1.013..1.029] WITHIN / 1.030 [1.025..1.046] WITHIN; pair:128 1.041 [1.040..1.055] WITHIN / 1.057 [1.028..1.066] SLOWER; pair:512 1.057 [1.054..1.063] SLOWER / 1.062 [1.030..1.082] SLOWER; pair:2048 1.046 [1.041..1.074] WITHIN / 1.064 [1.055..1.080] SLOWER; pair:4095 1.032 [1.021..1.048] WITHIN / 1.027 [0.996..1.037] WITHIN; pair:mixed 1.100 [1.080..1.108] SLOWER / 1.080 [1.061..1.121] SLOWER. Range 1.023..1.100 (run4), 1.027..1.080 (run5). Each log's last pair line: `RESULT B' NOT FASTER (6/6 conclusive, 0 FASTER; FASTER iff every conclusive lane FASTER and >= 4 conclusive)`. A/A 0.983..1.009 and SLOW 1.751..3.020 alive in every pair lane, 0.0000 B/op.
+- Words are WITHIN or SLOWER, never FASTER (C-42). No lane is quotable as "B' is slower" beyond WITHIN / SLOWER: the word is the harness's, per lane, against the fixed 0.95..1.05 band (ab.mjs `word`: SLOWER iff med > 1.05 and q1 > 1, FASTER iff med < 0.95 and q3 < 1).
+- Does not show: any other site (B' changes only the `_lbArr` calls in add / delete), or a law about branchy vs branchless. It answers R-3 for add / delete on this build and one host. Related: #53 (the add + delete cost of the branchless search); B' did not recover it on top of the LUT, on these lanes.
+- Sources: `.handoff/evidence/roaring-search/mode-b/run4.log`, `run5.log` (RESULT pair lines), `bprime-patch.json`, `.handoff/PLAN-roaring-search.md` C-31 / C-42 / B-A1 / B-A21; RESEARCH.md section 22; #53.
 
 ---
 
@@ -381,6 +388,13 @@ Sources: audit/2026-11-06/TRIAGE.md; SPEC A19 (C-27 amended, C-28, C-29).
 - Rule (Law 1): name the oracle per mutant; an "either" judge lets one oracle's wiring be removed silently.
 - Sources: `.handoff/evidence/roaring-search/b-b2/review-r1/REVIEW.md`, `b-b2/review-r2/REVIEW.md`, `b-b2/B-B2.md`, `test/RoaringLut.test.js` :82.
 
+### #60 -- Three gate-teeth defects in the Unit CP / B-B4c harness work: a crash read as a catch, an unpinned loop bound, an untested comparator *(FIXED 2026-11-18 .. 2026-11-26, CP review r1, B-B4c reviews r1 / r2 / r3, ab.mjs 8b8da2f8 -> 5e6cda3d)*
+- (b) A must-fail judged by exit code counted a crashed oracle as a catch (Unit CP review r1, REJECTED LITERAL). `cp/must-fail.mjs` now counts a catch only on exit 1 WITH a `CP-ORACLE FAIL ... mismatches>=1` verdict line (`STOP IDENTITY` for the identity mutant); a crashed child is no catch. Tooth: a syntax-error patch (`let acc = 0 +;`, scratch only) reads SURVIVED (`cp/CP.md` "Review r1 fix"); must-fail.mjs 7df2f3a3 catches 5 / 5 (`cp/must-fail.log`: MUST-FAIL OK).
+- (c) A bend at an interior LUT entry left the check's loop bound unpinned (B-B4c review r1, blocker B1, LITERAL): mutants M1b / M1c of `lutCheck`'s loop bound survived. Fix: bend the LAST entry (selftest row `bent-lut`, marker "LUT entry 32"; the entry-7 bend stays as `bent-lut-mid`) (PLAN B-A19, B-A20; `b-b4c/fix-r2/t05..t08`).
+- (d) A per-lane control routing change needs a DETERMINISTIC tooth: a timing must-fail cannot pin it (r1 blocker B2, DESIGN: mutant `opCols = (d) => ctx.cols` passed the selftest). MAINTAINER RULED "Always on, per-injection table" (B-A19): `spinRoute` parses the spin counts from each composed SLOW text and compares them with a LITERAL `ROUTE_WANT` table (not the `PAIR_SPIN` / `E_SPIN` constants that build the columns); each spin injection declares its expected deviation in `ROUTE_DEV`; mismatch = exit 1 ANCHOR. Then the comparator itself needed in-process teeth: review r2 (REJECTED LITERAL) found head-blind (w1), "deviation must take" removed (w2), first-head-only (w4) and no-table-entry-accepted (w11) all survived every lane-level row; exact fix = 12 `classifierTeeth` lines (`b-b4c/review-r2/fix-b3.txt` aea2546d, +12 / -0 verbatim, 7b159222 -> 5e6cda3d); w1 / w2 / w4 / w11 each now exit 1 CLASSIFIER (review r3 APPROVED-PENDING-TIMED, then APPROVED by the maintainer's B-A21 ruling, see #62).
+- Rule (Law 1): judge a mutant by the verdict it prints, not by a non-zero exit; pin the far end of every checked range; a gate that selects which control runs is itself a gate with its own mutants, so its comparator gets in-process teeth.
+- Sources: `.handoff/evidence/roaring-search/cp/CP.md`, `cp/must-fail.mjs`, `cp/must-fail.log`, `b-b4c/review-r1/REVIEW.md` (B1, B2), `b-b4c/fix-r2/FIX-R2.md`, `b-b4c/review-r2/REVIEW.md` (r2, r3), `b-b4c/fix-r2/r3/teeth.log`, `.handoff/PLAN-roaring-search.md` B-A19 / B-A20 / C-28 / C-38.
+
 ---
 
 ## C. Measurement lessons
@@ -509,6 +523,19 @@ Sources: audit/2026-11-06/TRIAGE.md; SPEC A19 (C-27 amended, C-28, C-29).
   On r2 the teeth are in-process: restoring the old reading (exit-0 miss = LOAD-DEFEATED), dropping the band check, the exit-2 branch or the lane-set check each exits CLASSIFIER (`b-b4/r2/mutants.log`, T1 rows). The exit-2 half was still open at ff91a911 (every VOID reason read LOAD-DEFEATED); the maintainer ruled a deterministic VOID (ALLOC, NOT-TF, NAN, EMPTY, GC-WINDOW) reads FAIL (B-A13 (2), C-47); unit B-B4b (ab.mjs 8b8da2f8, review r2 APPROVED 2026-11-18) closes it once installed.
 - Rule (Law 6, Law 1): a control whose premise is a speed relation between two builds is void the day the engine moves; build the control against a twin of the same text, and treat an in-band, alive-control miss as FAIL, never as load.
 - Sources: `.handoff/evidence/roaring-search/b-b4/review-r1/REVIEW.md` (blocker 3), `b-b4/slowed-frozen.log`, `b-b4/slowed-new.log`, `b-b4/selftest.log`, `b-b4/r2/mutants.log`, `b-b4/review-r2/REVIEW.md` (r3), `b-b4b/review-r1/REVIEW.md` (r2), `.handoff/PLAN-roaring-search.md` B-A11 / C-30 / B-A13 / C-47.
+
+### #61 -- A SLOW control sized for one lane family died on a lane ~50x costlier, and smoke never evaluated it *(FIXED 2026-11-18 / 2026-11-26, B-B4c, ab.mjs 8b8da2f8 -> 5e6cda3d; strict pair 1 VOID)*
+- Mode b strict pair 1 (2026-11-18 07:11Z / 07:12Z, host QUIET: load1 1.40 / 1.59, baseline 2.21, busy none; `mode-b/run1.*`, `run2.*`) exited 2 `AB VOID SLOW-DEAD`: E3 SLOW 1.178 [1.169..1.188] / 1.168 [1.162..1.185] against the rule med > 1.25 and q1 > 1.10. E2 and E3 shared one SLOW column, an 8192-iteration spin at the `_lutBuild` header. E2 B5 reads 250.12 / 252.20 ns per call (SLOW 10.329 / 10.323x), E3 B5 12,639.33 / 12,775.39 (about 50x), so the same spin added ~0.17x on E3 (B-A17). Every other lane's AA and SLOW were in band. No number was quotable; verdict PENDING.
+- Why no earlier gate saw it: smoke never evaluated SLOW, so the Unit CP and B-B4 smokes could not show it.
+- Fix, ruled by the maintainer ("Per-lane E spin, B-B4c", B-A17): `E_SPIN { E2: 8192, E3: 32768 }`, smoke evaluates `slowOk` on every lane (a dead control fails smoke), plus the always-on routing check of #60 (d). E3 SLOW after the fix: 1.708 [1.657..1.744] (run4), 1.754 [1.665..1.833] (run5); E2 stays 10.350 / 10.077 (`mode-b/run4.log`, `run5.log`).
+- Rule (Law 6, Law 1): a control sized from one lane family is a guess about every other lane; size it per lane from a measured cost, and make smoke evaluate the control on every lane it will run on.
+- Sources: `.handoff/evidence/roaring-search/mode-b/run1.log`, `run2.log`, `run4.log`, `run5.log`, `.handoff/PLAN-roaring-search.md` B-A17 / C-28 / C-39.
+
+### #62 -- Small-K timing rows in a selftest read LOAD-DEFEATED in 2 of 3 runs on a QUIET host *(MEASURED 2026-11-26, B-B4c r3 confirm; ruled B-A21)*
+- Rows with K = 1 (`e3-old-spin`, mode a smoke) have no median to absorb a bad round, and K = 5 (`slowed-tree`) only a median of five rounds, against K = 11 in a real run. Three selftest runs (harness 7b159222, then 5e6cda3d twice; 5e6cda3d adds only the 12 classifierTeeth lines): 20 / 20 (2026-11-26 08:27-08:30Z, `b-b4c/fix-r2/selftest.log`, load1 1.49 at the end); 19 / 20, LD `e3-old-spin` (09:17Z, `fix-r2/r3/run1-0917Z/selftest.log`, load1 2.66 at the end; its K = 1 SLOW read alive at E3 1.352, an alive read the row cannot tell from load); 19 / 20, LD `slowed-tree` (09:23Z, `r3/run2-0923Z/selftest.log`, load1 1.92 at the end; AA in band 3 / 4). A different row each time; quiet-lock read QUIET at each start, and the 15-minute load average was 7.5 before run1 (a sibling package's verify). Run1's mode a smoke also read SLOW-DEAD at `has-hit:mixkind` 1.183 (exit 2). No run had a FAIL row.
+- MAINTAINER RULED "LD = PENDING, run the pair now" (B-A21): the r3 confirm passes on 0 FAIL rows + every deterministic row PASS + clean parity; a LOAD-DEFEATED timing row reads PENDING, not a stop. B-B4c APPROVED on 5e6cda3d, strict pair run4 / run5 followed (run3 exit 76, refused NOISY, measured nothing).
+- Rule (Law 6): a small-K timing row is evidence, not a deterministic gate; the deterministic rows carry the verdict, and the timing rows read PENDING under load. Three runs are a sample, not a rate.
+- Sources: `.handoff/evidence/roaring-search/b-b4c/fix-r2/selftest.log`, `fix-r2/r3/run1-0917Z/`, `run2-0923Z/`, `.handoff/PLAN-roaring-search.md` B-A21 / C-39.
 
 ---
 

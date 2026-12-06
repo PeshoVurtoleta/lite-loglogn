@@ -372,6 +372,9 @@ header-decided successor / predecessor; vEBTree is the textbook O(log log U) mem
     s.min(); s.max();                             // 5 1999999
     s.byteLength;                                 // 3053142
 
+An array container also carries a small offset table over its key range, so `has` searches one bucket's
+keys instead of the whole array.
+
 Constructor: `new RoaringSet(universe, maxSmall = 1024, maxLarge = 256, maxPages = all,
 pageBits = 8)`, positional. universe REQUIRED, an integer in [1, 2^32], else RangeError
 `[lite-loglogn] RoaringSet universe must be an integer in [1, 2^32]; got ...`.
@@ -498,8 +501,8 @@ measurements" below (REPORTED, gates nothing).
   at 0 B/op, the page-churn lane, 19 must-fail controls flipping (the 8 hi.* box controls
   box only while the call is not inlined, a JIT decision this run does not check (tf=UNCHECKED): a measured
   non-flip is INCONCLUSIVE, exit 2 NO-VERDICT; their magnitude is REPORTED), a leak census of 0. Bytecode (V8 14.6,
-  pinned in test/RoaringBytecode.test.js): has 452, add 838, delete 899, successor 610,
-  predecessor 727, min 56, max 56, `_lb16` 91 B (successor / predecessor / add / delete are over the
+  pinned in test/RoaringBytecode.test.js): has 445, add 932, delete 992, successor 577,
+  predecessor 694, min 56, max 56, `_lb16` 91, `_lbArr` 150 B (successor / predecessor / add / delete are over the
   460 B inlining limit, so a returned key >= 2^31 can box).
 - REPORTED (no CI for this package: statistical claims are REPORTED only; release-time,
   NOT in verify, 1 run each, exit 0 pass / 1 fail / 2 inconclusive): `npm run witness` (2026-10-22, Apple M4 Pro 12 cores, Node

@@ -244,14 +244,16 @@ START -- what do you need on a BOUNDED integer universe?
   FULL 65,536-key chunk costs 0 B, so a dense range is cheap: `addRange(lo, hi)` for
   each run of consecutive keys, then `runOptimize()` at a chunk boundary.
 - A small paged floor at a huge U: with minimal pools and `maxPages` 1 the 2^32 set
-  is 31,524 B against 746,270 B direct (DETERMINISTIC, `byteLength`). The default
+  is 31,656 B against 746,402 B direct (DETERMINISTIC, `byteLength`). The default
   constructor is direct at every U.
 - Cold counting set ops over two sets (`intersects`, `intersectionSize`, `unionSize`,
   `differenceSize`): nothing is materialized, either layout on either side.
+- An array container carries a 66 B offset table, so `has` searches one 2,048-key window
+  instead of the whole array.
 - 0 B/op hot paths for keys < 2^30 (DETERMINISTIC: torture GATE `roaring lanes=93/93
   churn=1/1 ctl=19/19`). A key >= 2^31 returned by `successor` /
   `predecessor` / `min` / `max` can box when the call is not inlined: successor, predecessor,
-  add and delete are over the 460 B inlining limit (has 452 B, min / max 56 B are
+  add and delete are over the 460 B inlining limit (has 445 B, min / max 56 B are
   within; bytecode pinned in `test/RoaringBytecode.test.js` on V8 14.6).
 
 ### Avoid it
@@ -262,7 +264,7 @@ START -- what do you need on a BOUNDED integer universe?
   an O(log log U) statement.
 - Growth: a fixed pool throws on exhaustion (`add` AND `delete` can throw on a valid
   key, before any write); you size `maxSmall` / `maxLarge` / `maxPages` up front. The
-  default pools alone cost 2,306,824 B at U = 2^32.
+  default pools alone cost 2,323,786 B at U = 2^32.
 - Speed on `has` / `add` / `delete`: in the one witness:roar run (REPORTED, below) they
   were slower than StratifiedBitset in the digest columns.
 - Rank / select, `forEach`, an iterator: not shipped; walk with `successor`.

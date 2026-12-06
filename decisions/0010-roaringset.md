@@ -346,3 +346,37 @@ record and are not claimed to pass.
   kills in `.handoff/evidence/roaring-search/a-fix.md`). The new equivalent is lb-eq1.
 - The bytecode figure above supersedes none of the G4 pins (has 452, add 838, ...); it adds `_lb16`.
 - No timing claim is made: speed numbers need the two planned QUIET A/B runs (LEDGER Law 6).
+
+## Amendment 2026-12-06 -- offset LUT in array containers (RoaringSet search program, Batch B)
+
+History above is unchanged. This Amendment supersedes the figures named below.
+
+- Decision (D3). Every array container carries a small offset table `_lLut`: T = 5, so LUT_N = 32
+  buckets of 2,048 keys and LUT_S = 33 `Uint16` entries per large slot. `has` makes ONE `_lb16`
+  call over the LUT window (two table entries bound it); `add`, `delete`, `successor` and
+  `predecessor` search with a new `_lbArr`. `_lutBuild` rebuilds a row in one pass at the five
+  conversion sites into an array container; `add` / `delete` keep the row current with the inline
+  +-1 maintenance W1 / W2. No API or answer change.
+- Space. A large slot is 8,522 B (8,192 slab + 264 summary + 66 LUT), was 8,456. The direct
+  `byteLength` is 8,460 + 11 C + 130 maxSmall + 8,522 (maxLarge + 1) + 2 maxLarge. This supersedes
+  C-3 (lines 102, 105-108): default pools at U = 2^32 3,036,180 -> 3,053,142; `(0, 1)` direct
+  746,270 -> 746,402; `(0, 1, maxPages 1)` paged 31,524 -> 31,656; `(0, 1, maxPages 254)` paged
+  744,984 -> 745,116; 2^25 with `(0, 1, 1)` direct 31,006 -> 31,138; 2^26 paged 31,020 -> 31,152.
+  The DocSync-checked tables in README and llms.txt carry the current values.
+- Bytecode gate. HAS_TREE = `has` plus the search body at each of `has`'s search call sites,
+  counted PER INLINED SITE, <= 640 (640 = 766 - (700 - 452 - 2 x 61); maintainer ruled 2026-11-18,
+  "Per inlined site"). Measured: `has` 445 + `_lb16` 91 = 536. Pins (V8 14.6, DETERMINISTIC,
+  `test/RoaringBytecode.test.js`): `has` 445, `_lb16` 91, `_lbArr` 150, `add` 932, `delete` 992,
+  `successor` 577, `predecessor` 694. These supersede the G4 pins at lines 180-181 for those names
+  (452 / 838 / 899 / 610 / 727); `min` / `max` 56, `_bmpNextGEQ` 363 and `_bmpPrevLEQ` 332 stand.
+- Declined alternative. A second search body in `has`'s tree (`_lbArr` for the k = 2 branch):
+  `has` + `_lb16` + `_lbArr` = 676 > 640, so it was parked and has's two branches share one
+  `_lb16` call instead (LEDGER #55).
+- Verdict (REPORTED, 2 planned strict quiet runs, 2026-11-26; per-lane table in CHANGELOG). Q2:
+  g >= 1.10 on mixed 4:1 reads:writes over mixed sizes read 1.191..1.211, PASS. Q4: T = 6 needed
+  a ratio above 1.05 at both mixes and read 0.970..1.018, so T = 5. The build lane kept the
+  one-pass `_lutBuild`.
+- Accepted cost. `add` + `delete` of one absent key at 32 keys is slower (new / old 1.083..1.086)
+  and the 1:1 mix at 32 keys is within the A/A band. Batch A's pair slowdown was traced to the
+  search result feeding the move (LEDGER #53, cost accepted 2026-11-10); the mechanism was not
+  re-measured for Batch B.

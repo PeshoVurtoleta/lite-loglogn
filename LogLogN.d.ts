@@ -387,10 +387,12 @@ export interface RoaringSetDump {
  * Bounds (worst typed-array reads found by search (sweep + hill-climb; ADR 0010,
  * gated by RoaringCount.test.js, reported as LOWER bounds)):
  * has / successor / predecessor search 8 / 8 / 9 in a 64-key small array,
- * 14 / 14 / 15 in a 4,096-key array, 25 / 25 / 27 halfwords in a 2,048-run list,
+ * 25 / 25 / 27 halfwords in a 2,048-run list,
  * 1 / 6 / 6 words in a bitmap; the next / previous live chunk <= 7 top words;
- * min / max 5 reads (6 paged). A conversion is O(container): for example the
- * 4,097th array add (4,117 reads, 2,118 writes, 2,114 moves, gated in
+ * min / max 5 reads (6 paged). In an evenly spaced 4,096-key array, has / successor /
+ * predecessor read 14 / 15 / 16 typed-array entries in total (+1 paged) at the gated rows
+ * (RoaringCount.test.js; not a searched worst). A conversion is O(container): for example the
+ * 4,097th array add (4,114 reads, 2,118 writes, 2,114 moves, gated in
  * RoaringCount.test.js).
  *
  * successor / predecessor are STRICT (> x / < x). -0 aliases key 0. A bad key
@@ -403,7 +405,7 @@ export interface RoaringSetDump {
  * Hot methods allocate 0 bytes for keys < 2^30. A returned key >= 2^31 on Node
  * (>= 2^30 on Chrome / Electron, pointer-compressed) boxes as a HeapNumber when
  * the returning call is not inlined. On V8 14.6 (Node v26.8.2) successor /
- * predecessor are over the 460 B inlining limit (bytecode 610 / 727 B, one body
+ * predecessor are over the 460 B inlining limit (bytecode 577 / 694 B, one body
  * for both layouts, pinned in test/RoaringBytecode.test.js; 647 / 785 B before
  * the P-5 shrink; ADR 0010), and the measured cost on keys in [2^31, 2^32) is
  * successor ~32, predecessor ~32, min ~16, max ~16 B per call; has 0 from an
@@ -417,7 +419,7 @@ export class RoaringSet {
      * @param universe integer in [1, 2^32]; otherwise throws RangeError
      *   `[lite-loglogn] RoaringSet universe must be an integer in [1, 2^32]; got ...`.
      * @param maxSmall small-slot pool (128 B data + 2 B free-list entry each), integer in [0, 65535]; default 1024.
-     * @param maxLarge large-slot pool (8 KB + 264 B each, plus one spare slab), integer in [1, 65534]; default 256.
+     * @param maxLarge large-slot pool (8 KB + 264 B + 66 B each, plus one spare slab), integer in [1, 65534]; default 256.
      * @param maxPages metadata pages, integer in [1, ceil(C / 2^pageBits)]; default (undefined) = all pages.
      *   The layout is paged iff the paged table is smaller than the direct one at these knobs.
      * @param pageBits rows per page = 2^pageBits, integer in [1, 15]; default 8.

@@ -40,6 +40,36 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   2.21). Another `node` read 10.2% CPU at the start of the second run; the other 3 samples saw none
   at or above the sampler's 10% floor.
   A/A within 0.95..1.05 in every lane, 0 B/op. `successor` was not timed.
+- RoaringSet array containers carry a small offset table (`_lLut`, Batch B): 33 `Uint16` entries
+  (the key counts at the edges of 32 buckets of 2,048 keys), 66 B per large-pool slot. `has` reads two table entries and runs ONE
+  branchless search inside the 2,048-key window instead of over the whole array; `add` / `delete`
+  keep the table current in place, and it is rebuilt at each conversion into an array container.
+  `add` / `delete` / `successor` / `predecessor` search with a new `_lbArr`. No API or answer
+  change; `byteLength` grows by 66 B per large-pool slot (`maxLarge + 1` slots):
+  `new RoaringSet(2**32).byteLength` 3,036,180 -> 3,053,142, the `(0, 1, all, 8)` row 746,270 ->
+  746,402; every row of the README `byteLength` table moves by 66 x (`maxLarge` + 1) (+16,962 at the
+  default 256, +132 at `maxLarge` 1). Speedup = old time / new time against the Batch A build, so
+  above 1 is faster (the pair lanes were printed as new / old; each is inverted here, so every row
+  reads the same way; "within the A/A band" = both runs' medians inside 0.95..1.05). Median of per-round ratios, min..max across 2 runs:
+
+  | Lane (array containers; 64 chunks) | 32 keys | 128 | 512 | 2,048 | 4,095 | mixed sizes |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | mixed 4:1 reads:writes (`predecessor`, or `add` + `delete` of one absent key) | 1.042..1.058 | 1.174..1.188 | 1.238..1.239 | 1.265..1.275 | 1.269..1.271 | 1.191..1.211 |
+  | mixed 1:1 reads:writes | 0.975..0.985 (within the A/A band) | 1.082..1.096 | 1.192..1.210 | 1.174..1.238 | 1.147..1.172 | 1.084..1.088 |
+  | `add` + `delete` of one absent key | 0.921..0.923 (slower) | 1.032..1.048 (within the A/A band) | 1.152..1.178 | 1.126..1.129 | 1.093..1.117 | 1.006..1.026 (within the A/A band) |
+
+  Headline: mixed 4:1 over mixed sizes 1.191..1.211 (the two runs' medians; the 1.10 floor was
+  ruled in advance). Not a win everywhere: `add` + `delete` at 32 keys is SLOWER (new / old
+  1.083..1.086) and the 1:1 mix at 32 keys sits in the A/A band, so a write-heavy workload on
+  small arrays gets no gain from the table. Batch A's pair slowdown was traced to the search result
+  feeding the move (LEDGER #53); that was not re-measured for Batch B. T = 5 was kept over T = 6 by
+  the same runs: T = 6 needed a ratio above 1.05 (T = 5 time / T = 6 time) at both mixes and read
+  0.970..1.018.
+
+  REPORTED, no gate: 2 planned runs under the strict quiet lock, 2026-11-26 09:25Z and 16:02Z, 20
+  lanes, 11 rounds x 3 compilations, Apple M4 Pro, Node v26.8.2 (V8 14.6), load1 1.68..1.90
+  (baseline 2.34). Another `node` read 10.8% CPU at the start of the first run (above the sampler's
+  10% floor); the second run saw none. A/A within 0.95..1.05 in every lane, 0 B/op.
 - Dev-only: the `@zakkster/lite-utils` ^1.0.0 devDependency replaces the copied
   `test/tools/inlining-budget-diff.sh` (copy-vs-bin parity: 12/12 traces agreed before the copy was
   retired). New `npm run gates:bytecode` (a second oracle for the bytecode pins) and

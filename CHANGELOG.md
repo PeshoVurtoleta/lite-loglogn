@@ -70,6 +70,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   lanes, 11 rounds x 3 compilations, Apple M4 Pro, Node v26.8.2 (V8 14.6), load1 1.68..1.90
   (baseline 2.34). Another `node` read 10.8% CPU at the start of the first run (above the sampler's
   10% floor); the second run saw none. A/A within 0.95..1.05 in every lane, 0 B/op.
+
+  Read counts are DETERMINISTIC (`test/RoaringCount.test.js`); searched worsts are LOWER bounds.
+  On a 4,096-key array `has` / `successor` / `predecessor` read 14 / 15 / 16 in total at the
+  gated evenly spaced rows (was 17 / 19 / 20), but the worst found by search is 18 / 19 / 20
+  (was 17 / 19 / 20), so the `has` worst goes 17 -> 18 at 4,096 keys, when one table bucket holds
+  more than 1,024 keys (the table costs 2 reads; the narrower window saves only 1). A 2,048-key
+  array whose keys all sit in one bucket reads `has` 16 -> 18 (from the same search, not a gated
+  row). Three new RoaringCount rows (`rs1-skew-4096-b13-hole` has / successor / predecessor,
+  direct and paged) gate the 18 / 19 / 20 worst.
 - Dev-only: the `@zakkster/lite-utils` ^1.0.0 devDependency replaces the copied
   `test/tools/inlining-budget-diff.sh` (copy-vs-bin parity: 12/12 traces agreed before the copy was
   retired). New `npm run gates:bytecode` (a second oracle for the bytecode pins) and

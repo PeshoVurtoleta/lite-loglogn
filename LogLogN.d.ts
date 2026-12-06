@@ -384,16 +384,21 @@ export interface RoaringSetDump {
  * direct 3,053,142; maxSmall 0 / maxLarge 1, direct 746,402, paged maxPages 1
  * 31,656.
  *
- * Bounds (worst typed-array reads found by search (sweep + hill-climb; ADR 0010,
- * gated by RoaringCount.test.js, reported as LOWER bounds)):
- * has / successor / predecessor search 8 / 8 / 9 in a 64-key small array,
- * 25 / 25 / 27 halfwords in a 2,048-run list,
- * 1 / 6 / 6 words in a bitmap; the next / previous live chunk <= 7 top words;
- * min / max 5 reads (6 paged). In an evenly spaced 4,096-key array, has / successor /
- * predecessor read 14 / 15 / 16 typed-array entries in total (+1 paged) at the gated rows
- * (RoaringCount.test.js; not a searched worst). A conversion is O(container): for example the
- * 4,097th array add (4,114 reads, 2,118 writes, 2,114 moves, gated in
- * RoaringCount.test.js).
+ * Bounds (worst typed-array reads FOUND BY SEARCH: a sweep + hill-climb maximum, ADR 0010,
+ * reported as a LOWER bound; the counts are gated by RoaringCount.test.js). For has / successor /
+ * predecessor: 8 / 8 / 9 `_sData` halfwords in a 64-key small array (11 / 13 / 14 reads in total);
+ * 25 / 25 / 27 `_lU16` halfwords in a 2,048-run list (28 / 30 / 32 in total); 1 / 6 / 6 words in
+ * a bitmap (3 / 10 / 10 in total); the next / previous live chunk <= 7 top words; min / max 5
+ * reads (6 paged). In a 4,096-key array the worst found by search is 13 / 13 / 14 `_lU16`
+ * halfwords + 2 offset-table (`_lLut`) entries + 3 / 4 / 4 header reads = 18 / 19 / 20 reads in
+ * total, gated by the RoaringCount rows `rs1-skew-4096-b13-hole`; it is reached when the query's
+ * table bucket (2,048 values) holds MORE THAN 1,024 keys, and predecessor's 20 also needs the
+ * value x - 1 to be absent from that bucket (a miss). 18 / 19 / 20 equals the bound computed
+ * from the search code (a bucket holds at most 2,048 keys); the computed bound is not a gated
+ * row. An evenly spaced 4,096-key array reads 14 / 15 / 16 in total at the gated rows
+ * (RoaringCount.test.js). Paged: 1 more read on each of these rows (2 more when the answer is in
+ * another chunk). A conversion is O(container): for example the 4,097th array add (4,114 reads,
+ * 2,118 writes, 2,114 moves, gated in RoaringCount.test.js).
  *
  * successor / predecessor are STRICT (> x / < x). -0 aliases key 0. A bad key
  * (not a number, not an integer in [0, U)) touches nothing: has / delete ->

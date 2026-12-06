@@ -380,3 +380,9 @@ History above is unchanged. This Amendment supersedes the figures named below.
   and the 1:1 mix at 32 keys is within the A/A band. Batch A's pair slowdown was traced to the
   search result feeding the move (LEDGER #53, cost accepted 2026-11-10); the mechanism was not
   re-measured for Batch B.
+- Read counts. On a 4,096-key array `has` / `successor` / `predecessor` read 14 / 15 / 16 in
+  total when evenly spaced (17 / 19 / 20 before), but the worst found by search, a LOWER bound, is
+  18 / 19 / 20 (17 / 19 / 20 before), reached when one table bucket holds more than 1,024 keys,
+  because the table costs 2 reads and the narrower window saves only 1; `has` on a 2,048-key
+  one-bucket array goes 16 -> 18 in the same search, not a gated row; `test/RoaringCount.test.js`
+  gates the evenly spaced rows and the worst rows `rs1-skew-4096-b13-hole`.

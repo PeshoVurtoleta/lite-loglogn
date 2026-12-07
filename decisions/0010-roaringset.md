@@ -344,6 +344,11 @@ record and are not claimed to pass.
 - Mutant kill sets: RoaringMutants 55 rows, 53 killed, 2 equivalents -> 62 rows, 59 killed,
   3 equivalents, 0 unexplained (`test/RoaringMutants.test.js`; census and the new lb-m1 .. lb-m6
   kills in `.handoff/evidence/roaring-search/a-fix.md`). The new equivalent is lb-eq1.
+- Precondition (audit 2026-12-07, T4): `_lb16(arr, base, len, lo)` requires `len >= 1`. At `len` 0
+  the branchless body reads `arr[base]` and may return 1, where the 0.6.0 loop returned 0.
+  Unreachable through any shipped caller: the 11 call sites pass `len >= 1` or are guarded (`has`:
+  `w === 0`), pinned by `test/RoaringLb16.test.js` rows A-3 / B-10. The engine comment waits for
+  the next engine edit.
 - The bytecode figure above supersedes none of the G4 pins (has 452, add 838, ...); it adds `_lb16`.
 - No timing claim is made: speed numbers need the two planned QUIET A/B runs (LEDGER Law 6).
 
@@ -369,9 +374,19 @@ History above is unchanged. This Amendment supersedes the figures named below.
   `test/RoaringBytecode.test.js`): `has` 445, `_lb16` 91, `_lbArr` 150, `add` 932, `delete` 992,
   `successor` 577, `predecessor` 694. These supersede the G4 pins at lines 180-181 for those names
   (452 / 838 / 899 / 610 / 727); `min` / `max` 56, `_bmpNextGEQ` 363 and `_bmpPrevLEQ` 332 stand.
+  Audit 2026-12-07 (T5) adds, keeping the sentences above: the 126 B (700 - 452 - 2 x 61) is `_mi`
+  47 + `_lbRun` 79, both pinned on V8 14.6 in `test/RoaringBytecode.test.js` since that audit and
+  carried by `npm run gates:bytecode`, so 640 no longer rests on their texts being unchanged. A
+  second row, HAS_CHARGE = `has` + every body `has`'s text calls, per call site, one level deep,
+  must stay <= 766 = floor(920 / 1.2) on any V8; must-fail controls LBRUNPAD / MIPAD (a 30-line
+  pad in `_lbRun` or `_mi`) fail it while HAS_TREE stays green. V8 14.6 measurement of 2026-12-07:
+  662 = 445 + 47 + 91 + 79; padded `_lbRun` 199 or padded `_mi` 167 gives a charge of 782 (LEDGER
+  #63). Bytes only: no claim is made that `has` stops inlining at 782 B (unmeasured; LEDGER
+  Law 14).
 - Declined alternative. A second search body in `has`'s tree (`_lbArr` for the k = 2 branch):
   `has` + `_lb16` + `_lbArr` = 676 > 640, so it was parked and has's two branches share one
-  `_lb16` call instead (LEDGER #55).
+  `_lb16` call instead (LEDGER #55). The 676 is 435 + 91 + 150 (`has` 435 in the parked build,
+  `_lb16` 91, `_lbArr` 150; LEDGER #55); `has` is 445 in the shipped engine.
 - Verdict (REPORTED, 2 planned strict quiet runs, 2026-11-26; per-lane table in CHANGELOG). Q2:
   g >= 1.10 on mixed 4:1 reads:writes over mixed sizes read 1.191..1.211, PASS. Q4: T = 6 needed
   a ratio above 1.05 at both mixes and read 0.970..1.018, so T = 5. The build lane kept the

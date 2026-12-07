@@ -1904,7 +1904,11 @@ test('A6 serve: /workload.json validates kind/seed/U/n (400), good query 200 wit
 test('A6 pins: LogLogN.js sha256; Visualize static imports exactly ["../LogLogN.js"]; package.json test/verify do not mention demo',
     () => {
         const sha = createHash('sha256').update(readFileSync(join(REPO, 'LogLogN.js'))).digest('hex');
-        assert.equal(sha, 'baa2818d60b5845b4d3dd65a5a345824ba821c0a81df5fd2028f271271d85564', 'LogLogN.js must stay byte-identical');
+        // The pin is the engine of the release candidate (`shasum -a 256 LogLogN.js`): RE-CUT at every engine change.
+        // `npm run test:demo` is a release step; it is not in `npm test` / `npm run verify` (asserted below).
+        assert.equal(sha, 'c435f38c9cb3cf3d0d4e34f0b8ef45b0da204d286c62910c041ad7658da9249f',
+            'LogLogN.js sha256 differs from the pin: the pin is RE-CUT at every engine change (shasum -a 256 LogLogN.js), ' +
+            'and `npm run test:demo` is a release step (it is not in `npm test` / `npm run verify`)');
         const staticImports = (src) => {
             const out = [];
             const s = stripComments(src);

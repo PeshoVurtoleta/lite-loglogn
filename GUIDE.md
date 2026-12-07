@@ -281,6 +281,9 @@ START -- what do you need on a BOUNDED integer universe?
   slower than StratifiedBitset; RS-D direct w 16..32, RS-P paged w 32): has x6.06 /
   x2.12, add x8.35 / x4.01, delete x8.17 / x7.66, successor x1.95 / x1.04, predecessor
   x1.46 / x0.83, min x0.64 / x0.50, max x0.62 / x0.49. The README has the full table.
+  These ratios were measured on the 0.6.0-cycle engine (LogLogN.js 0bc05f40,
+  2026-11-06), before the 0.7.0 offset-LUT array search, and were not re-measured for
+  0.7.0.
 
 ---
 

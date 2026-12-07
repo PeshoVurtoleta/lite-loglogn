@@ -45,11 +45,13 @@ export const PIN_NODE = 'v26.8.2';
 // EQUALITY); xft / yft: their NAMES at max BUDGET. counts: fns that compile more than once under the member's own
 // workload (default 1).
 export const EXPECTED = deepFreeze({
-    roar: {   // test/RoaringBytecode.test.js:95-100 PINS['14.6'] (node v26.8.2, V8 14.6.202.34-node.28; B-A10 re-cut)
+    roar: {   // test/RoaringBytecode.test.js:108-114 PINS['14.6'] (node v26.8.2, V8 14.6.202.34-node.28; B-A10 re-cut;
+              // _mi / _lbRun added by audit 2026-12-07 T5: the non-search bodies RoaringSet#has calls)
         driver: 'bc-roar.mjs',
         pins: {
             has: 445, add: 932, delete: 992, successor: 577, predecessor: 694, min: 56, max: 56,
             _bmpNextGEQ: 363, _bmpPrevLEQ: 332, _lb16: 91, _lbArr: 150,
+            _mi: 47, _lbRun: 79,
         },
         counts: {},
     },

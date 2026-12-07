@@ -534,7 +534,9 @@ measurements" below (REPORTED, gates nothing).
   site vs one layout per site, w 32): direct has 0.971, add 1.071, delete 1.086, successor 1.029,
   predecessor 1.063, min 0.856, max 0.841; paged has 0.999, add 0.815, delete 1.000, successor
   0.968, predecessor 1.033, min 1.005, max 0.996. A measurement of one run, not a law; the
-  highest digest value is RS-D add (x8.35).
+  highest digest value is RS-D add (x8.35). These ratios were measured on the 0.6.0-cycle
+  engine (LogLogN.js 0bc05f40, 2026-11-06), before the 0.7.0 offset-LUT array search, and
+  were not re-measured for 0.7.0.
 - REPORTED (docs only; same witness run: 2026-10-22, Apple M4 Pro 12 cores, Node 26.8.2, load1 3.66, 1 run): the U-sweep fits better vs w (R^2 0.7293) than vs log2(w)
   (R^2 0.6589); no R^2 floor or slope band is gated. lite-o1 BitSet is faster where
   it applies (4.28-4.82 vs 4.87-7.61 ns/op at n = 4096, w = 16..24).

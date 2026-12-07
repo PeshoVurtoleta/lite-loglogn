@@ -5,6 +5,9 @@
  * test/*Bytecode.test.js text or the plan (PLAN-liteutils.md A2), never cut from a run:
  *   LIVE    gate exits 0, 4 `VERDICT WITHIN` lines (A2).
  *   PADDED  RoaringSet#has padded at RoaringBytecode.test.js's PAD_FROM anchor (once in LogLogN.js): exit 1 naming has.
+ *   PADDED-LBRUN / PADDED-MI (audit 2026-12-07 T5)  30 `void this._u;` lines at the top of RoaringSet#_lbRun / #_mi
+ *           (RoaringBytecode.test.js's LBRUN_FROM / MI_FROM anchors, once each): exit 1, and EVERY problem line names
+ *           that function (length > its pin, the pin being the test file's text), no other.
  *   STRAY   bc-roar workload + one vEBTree#has call: `has: 2 match(es)` and a FAIL (EXPECTED count is 1).
  *   OFFPIN  judgeMember on the live roar stdout with expected has=446 FAILs (pin 445 is the file text's, B-A10).
  *   NODEV   --node-version v26.8.1 exits 2.   EMPTY  judgeMember('', 0, ...) is not a pass.
@@ -57,6 +60,20 @@ if (anchorHits === 1) {
     writeFileSync(PAD_LIB, SRC.replace(PAD_FROM, () => '        void this._u;\n'.repeat(40) + PAD_FROM));
 }
 
+// --- PADDED-LBRUN / PADDED-MI: the anchors are RoaringBytecode.test.js's LBRUN_FROM / MI_FROM (the header lines of
+// RoaringSet#_lbRun / #_mi), each required to occur exactly once in LogLogN.js; 30 lines as its LBRUNPAD / MIPAD
+function padAt(constName, tag) {
+    const m = new RegExp('^const ' + constName + " = '(.*)';$", 'm').exec(RB);
+    const from = m === null ? '' : m[1].replace(/\\n/g, '\n');
+    const hits = from === '' ? 0 : SRC.split(from).length - 1;
+    if (hits !== 1) return { hits, lib: '' };
+    const lib = join(mk(tag), 'LogLogN.js');
+    writeFileSync(lib, SRC.replace(from, () => from + '        void this._u;\n'.repeat(30)));
+    return { hits, lib };
+}
+const LBRUN = padAt('LBRUN_FROM', 'lln-gt-lbrun-');
+const MI = padAt('MI_FROM', 'lln-gt-mi-');
+
 // --- STRAY: bc-roar.mjs + one vEBTree#has call, staged (inl-stage) and run through bytecode-budget directly
 async function strayRun() {
     const d = mk('lln-gt-stray-');
@@ -77,6 +94,8 @@ async function strayRun() {
 // start the independent jobs now; tests await them. The live run is the heaviest (4 members in parallel).
 const LIVE = gate([]);
 const PADDED = PAD_LIB === '' ? null : gate(['--lib', PAD_LIB, '--member', 'roar']);
+const PADDED_LBRUN = LBRUN.lib === '' ? null : gate(['--lib', LBRUN.lib, '--member', 'roar']);
+const PADDED_MI = MI.lib === '' ? null : gate(['--lib', MI.lib, '--member', 'roar']);
 const STRAY = strayRun();
 const NODEV = gate(['--node-version', 'v26.8.1', '--member', 'roar']);
 const NARROW = gate(['--member', 'roar']);
@@ -92,6 +111,29 @@ test('PADDED: a padded RoaringSet#has exits 1 naming has', T, async () => {
     const r = await PADDED;
     assert.equal(r.rc, 1, r.so + r.se);
     assert.match(r.so, /PROBLEM has: /);
+});
+
+/** A padded `fn` ends the gate with exit 1, a length over its pin, and no problem line naming another function. */
+async function paddedNames(job, pad, fn) {
+    assert.equal(pad.hits, 1, 'the ' + fn + ' anchor must occur exactly once in LogLogN.js (found ' + pad.hits + ')');
+    const r = await job;
+    assert.equal(r.rc, 1, r.so + r.se);
+    assert.match(r.so, /^GATE roar FAIL /m);
+    const pin = EXPECTED.roar.pins[fn];
+    assert.ok(Number.isInteger(pin), 'EXPECTED.roar.pins has no ' + fn);
+    const m = new RegExp('^  PROBLEM ' + fn + ': length (\\d+) != pin ' + pin + '$', 'm').exec(r.so);
+    assert.ok(m !== null, 'no "' + fn + ': length N != pin ' + pin + '" problem:\n' + r.so);
+    assert.ok(Number(m[1]) > pin, 'the padded ' + fn + ' (' + m[1] + ') must exceed its pin ' + pin);
+    const problems = r.so.split('\n').filter((l) => l.startsWith('  PROBLEM '));
+    assert.deepEqual(problems.filter((l) => !l.startsWith('  PROBLEM ' + fn + ': ')), [], 'a problem names another function');
+}
+
+test('PADDED-LBRUN: a padded RoaringSet#_lbRun exits 1 naming _lbRun alone (audit T5)', T, async () => {
+    await paddedNames(PADDED_LBRUN, LBRUN, '_lbRun');
+});
+
+test('PADDED-MI: a padded RoaringSet#_mi exits 1 naming _mi alone (audit T5)', T, async () => {
+    await paddedNames(PADDED_MI, MI, '_mi');
 });
 
 test('STRAY: a second same-name compile (vEBTree#has) shows `has: 2 match(es)` and FAILs', T, async () => {

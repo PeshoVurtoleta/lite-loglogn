@@ -9,7 +9,7 @@ cleared.*
 Numbering note: entries are numbered once, in section order (A #1-#16, B #17-#29, C #30-#39, D
 #40-#46, #54); #55 is at the end of section A; #47-#51 are the 2026-11-06 pre-release audit (end of
 section B); #52 and #53 are in section C (after #39). #56 and #57 are at the end of section B (after #51); #58 is at the end of
-section C (after #53). #59 is at the end of section A (after #55); #60 at the end of section B (after #57); #61 and #62 at the end of section C (after #58). A new entry takes the next free number (#63 on) and is placed at the end of its
+section C (after #53). #59 is at the end of section A (after #55); #60 at the end of section B (after #57); #61 and #62 at the end of section C (after #58). #65 and #66 are at the end of section B (after #60, under "Pre-release audit 2026-12-07"); #67 at the end of section C (after #62); #68 at the end of section D (after #54). #63 and #64 are the audit fix burst's batch b (both section B, placed after #66). A new entry takes the next free number (#69 on) and is placed at the end of its
 section; existing numbers never move. Commit ids are as on `main` after the maintainer's
 message rewrites (see #42); a pre-rewrite id appears only in #42, as the id that moved
 (a57c46f, f480ab4, 5601706 are not on main). `.handoff/` is gitignored: its paths resolve in
@@ -28,12 +28,12 @@ vEB PLAN A9, vEB PLAN C-19).
 1. **A gate fails open until a control proves it closed.** Every checker row needs a control
    that fails on that row alone; an unknown kind, a NaN, a write undone before the compare, a
    crashed or timed-out mutant is a FAIL, never a pass. An exemption outlives the line it
-   excused unless a must-fail deletes it with that line. *(#22, #23, #24, #25, #26, #28, #49, #60, #61)*
+   excused unless a must-fail deletes it with that line. *(#22, #23, #24, #25, #26, #28, #49, #60, #61, #63, #64)*
 2. **An expected value never comes from the thing it checks.** Not from the code or list under
    test, not from a constant, not from one PRNG stream that also draws the ops. *(#27, #46)*
 3. **Bytes in a hot body are the budget.** A dead exit, an inline `instanceof`, an early reject
    or a size-class promote costs bytecode the inliner counts; every hot body is pinned and
-   every shrink is re-counted. *(#3, #5, #11, #35)*
+   every shrink is re-counted. *(#3, #5, #11, #35, #63)*
 4. **No hot-path tax for a cold benefit.** Optimise, rank and reject in a cold call the user
    chooses, never on every add / delete / has. *(#5, #7)*
 5. **At large U, space picks the layout.** A design that costs a fixed share of U up front
@@ -46,7 +46,7 @@ vEB PLAN A9, vEB PLAN C-19).
 8. **Counts, traces and searches each prove one thing.** Counts are not time; EXPECTED is not
    TRACED; a hill-climb maximum is a lower bound. *(#35, #36)*
 9. **A doc claim is gated, engine-derived, or removed.** An exception recorded in one place
-   (an ADR) reaches every surface that states the rule. *(#29, #40, #48)*
+   (an ADR) reaches every surface that states the rule. *(#29, #40, #48, #64, #66)*
 10. **A REJECT chain names a class: close the class, not the survivor; park after the second
     REJECT.** *(#40, #41)*
 11. **Name a build by its content, not its commit id.** Rewrites and autostash move ids and
@@ -59,7 +59,8 @@ vEB PLAN A9, vEB PLAN C-19).
     load turns it into a coin. *(#31, #50)*
 15. **One auditor is a sample, not a census.** Two blind auditors with one brief found
     disjoint sets; a cold pass that "checks" a contract once can miss its second application.
-    *(#47, #51)*
+    The 2026-12-07 audit is a second source: 3 of 8 distinct findings common, 1 Opus-only, 4
+    Fable-only (audit/2026-12-07/TRIAGE.md "Overlaps and misses"). *(#47, #51, #63, #64, #66)*
 
 ---
 
@@ -395,6 +396,68 @@ Sources: audit/2026-11-06/TRIAGE.md; SPEC A19 (C-27 amended, C-28, C-29).
 - Rule (Law 1): judge a mutant by the verdict it prints, not by a non-zero exit; pin the far end of every checked range; a gate that selects which control runs is itself a gate with its own mutants, so its comparator gets in-process teeth.
 - Sources: `.handoff/evidence/roaring-search/cp/CP.md`, `cp/must-fail.mjs`, `cp/must-fail.log`, `b-b4c/review-r1/REVIEW.md` (B1, B2), `b-b4c/fix-r2/FIX-R2.md`, `b-b4c/review-r2/REVIEW.md` (r2, r3), `b-b4c/fix-r2/r3/teeth.log`, `.handoff/PLAN-roaring-search.md` B-A19 / B-A20 / C-28 / C-38.
 
+### Pre-release audit 2026-12-07
+
+Two blind auditors, one brief, on a `git archive` of d68b0b3 (LogLogN.js c435f38c): Opus 5.5
+at high effort and Fable 5.2 at xhigh. Neither found an engine wrong answer, a stale offset
+table, a hot-path allocation or a fail-closed breach. 11 findings raised (Opus 4, Fable 7) = 8
+distinct after overlaps, all reproducing; judged 0 CRITICAL, 0 HIGH, 2 MEDIUM, 3 LOW, 3 INFO.
+Both auditors: 3 of the 8 (T1, T3, T4); Opus only 1 (T2); Fable only 4 (T5, T6, T7, T8): Law
+15 again. The fixes land in the audit fix burst 2026-12-07 (no commit id yet; builds are named
+by file sha8). Sources: audit/2026-12-07/TRIAGE.md, opus-5.5_FINDINGS.md, fable-5.2_FINDINGS.md.
+
+### #65 -- A branchless rewrite changed a private helper outside its callers' domain *(FIXED in docs 2026-12-07, audit fix burst; engine comment waits)*
+- `_lb16(arr, base, len, lo)` at `len` 0: the v0.6.0 loop returned 0, the branchless body (Batch A,
+  4954cc0) reads `arr[base]` and may return 1. Found by both auditors (opus-5.5-4 = fable-5.2-4,
+  T4, INFO); unreachable: all 11 call sites pass `len >= 1` or are guarded (`has`: `w === 0`).
+  Reproduced by the orchestrator: frozen v0.6.0 (baa2818d) NOT-REPRODUCED; after A (013f97a9) and
+  after B (c435f38c) REPRODUCED. Parity had been proven on `len >= 1` only.
+- Ruled "Docs + LEDGER, no engine edit" (maintainer, 2026-12-07): the `len >= 1` precondition is
+  written in ADR 0010 (Addendum 2026-11-09); the one-line engine comment waits for the next engine
+  edit (LogLogN.js stays c435f38c).
+- Rule: a rewrite's parity is proven over the old function's whole domain, or the narrower domain
+  is written where the contract lives (the ADR), not only in a source census
+  (`test/RoaringLb16.test.js` rows A-3 / B-10 pin the call sites).
+- Sources: audit/2026-12-07/TRIAGE.md T4 and "Rulings"; opus-5.5_FINDINGS.md, fable-5.2_FINDINGS.md.
+
+### #66 -- Doc copies of gated numbers were bound to nothing *(OPEN 2026-12-07; FILLER A2, not fixed in the audit fix burst)*
+- 10 of 10 doc mutants survive DocSync and 2 of 2 controls die (opus-5.5-2, T2, LOW; static
+  reproduction; the log is audit/2026-12-07/opus-5.5/work/batch5.log). The doc copies of the
+  bytecode pins, the d.ts read bounds and the test totals are checked by no gate.
+- The instance that reached the tree is T1: the README :981 and llms.txt :453-454 totals read 1287
+  while the s4 gate log has 1320 / 1319 / 1 skipped; /release re-cuts them.
+- This burst does NOT fix it: the maintainer ruled T2 a FILLER ("T5 now; T2, T6 FILLERS"). The
+  fix is a DocSync block binding those doc copies to their gates.
+- Rule (Law 9): a doc claim is gated, engine-derived, or removed; until FILLER A2 lands, the total
+  and the pins in the docs are re-cut by hand at release.
+- Sources: audit/2026-12-07/TRIAGE.md T1, T2 and "Rulings"; opus-5.5_FINDINGS.md.
+
+### #63 -- A derived ceiling rested on a term nothing pinned *(FIXED 2026-12-07, audit fix burst)*
+- HAS_TREE's 640 = 766 - 126 assumed `_mi` + `_lbRun` = 126 B from frozen A's texts, but neither body was
+  pinned: `_mi` + `_lbRun` could grow 120 B with every Roaring gate and `gates:bytecode` green (fable-5.2-2,
+  T5, MEDIUM). The same 30-line pad in `_lbRun` left RoaringBytecode 16 / 16 green (445 + 91 + 47 + 199 = 782
+  > 766) while the same pad in `_lb16` failed 5 tests.
+- Fixed (maintainer ruling "T5 now"): `_mi` 47 and `_lbRun` 79 pinned in `test/RoaringBytecode.test.js`
+  (4496a32a, was 18c10a17) and in `test/tools/bytecode-gate.mjs` (9d8f2e30), the second oracle's copy; a row
+  HAS_CHARGE (has + every body its text calls, per call site, <= 766 on any V8); must-fail controls LBRUNPAD /
+  MIPAD, each failing HAS_CHARGE and its pin while HAS_TREE stays green; two gate rows PADDED-LBRUN /
+  PADDED-MI in `test/gates/BytecodeGate.test.mjs` (393099b9). Measured with the file's own driver on
+  V8 14.6, engine c435f38c (`.handoff/evidence/audit-070/unit-t.md`). Review r1's fix round made HAS_CHARGE
+  fail closed on a call form it cannot key (mutants `this._cold (x)`, `?.(`, `['_cold'](`).
+- Rule (Law 1, Law 3): every term of a budget is pinned or summed; a ceiling derived by subtraction is a
+  gate only while each subtracted term is gated.
+- Sources: audit/2026-12-07/TRIAGE.md T5 and "Rulings"; fable-5.2_FINDINGS.md; `.handoff/evidence/audit-070/unit-t.md`.
+
+### #64 -- A pin in a script no gate runs went red unseen *(FIXED 2026-12-07, audit fix burst)*
+- `demo/Demo.test.mjs` pinned the 0.6.0 engine sha (baa2818d); `npm run test:demo` has been red since Batch A
+  (4954cc0) until the audit (29 tests, 28 pass, 1 fail), and neither `npm test` nor `verify` runs it
+  (fable-5.2-7, T8, MEDIUM).
+- Fixed (maintainer ruling "Re-pin + release step"): the pin re-cut to the engine c435f38c in
+  `demo/Demo.test.mjs` (67ebae8e, was bb4dee76), and `npm run test:demo` is a named release step, re-cut with
+  every engine change; the test forbids adding demo to `verify`.
+- Rule (Law 1, Law 9): a check outside `npm test` / `verify` needs a named release step or it is not a gate.
+- Sources: audit/2026-12-07/TRIAGE.md T8 and "Rulings"; fable-5.2_FINDINGS.md; `.handoff/evidence/audit-070/unit-t.md`.
+
 ---
 
 ## C. Measurement lessons
@@ -537,6 +600,15 @@ Sources: audit/2026-11-06/TRIAGE.md; SPEC A19 (C-27 amended, C-28, C-29).
 - Rule (Law 6): a small-K timing row is evidence, not a deterministic gate; the deterministic rows carry the verdict, and the timing rows read PENDING under load. Three runs are a sample, not a rate.
 - Sources: `.handoff/evidence/roaring-search/b-b4c/fix-r2/selftest.log`, `fix-r2/r3/run1-0917Z/`, `run2-0923Z/`, `.handoff/PLAN-roaring-search.md` B-A21 / C-39.
 
+### #67 -- A HANG verdict that was the harness *(MEASURED 2026-12-07, audit Fable 5.2)*
+- On Node v26.8.2 / V8 14.6 a child that calls `process.exit()` while a background Maglev compile
+  job waits for a GC can deadlock in `uv_thread_join`: 3 of 13 short failing runs with piped stdio,
+  0 of 6 with file stdio (audit/2026-12-07/fable-5.2/work/out-q-exitprobe.txt, two `sample` dumps).
+  Rows the auditor had labelled HANG were that, not mutant behaviour.
+- Rule (Law 1, Law 6): classify a child from its output, never from a hang; set
+  `process.exitCode` instead of calling `process.exit()`; cap the child with a timeout.
+- Sources: audit/2026-12-07/TRIAGE.md "Not findings, recorded" (harness trap).
+
 ---
 
 ## D. Process lessons
@@ -611,3 +683,12 @@ Sources: audit/2026-11-06/TRIAGE.md; SPEC A19 (C-27 amended, C-28, C-29).
 - Law 1 (fail closed): each trap was a pass on an unverified state; each fix is a must-fail row
   that trips exactly that cause.
 - Sources: `.handoff/PLAN-liteutils.md` L-A3, L-A5, L-A6.
+
+### #68 -- One lock acquisition for a serial mutant table *(2026-12-07, audit Fable 5.2)*
+- The Fable auditor's first mutant batch held the host lock for 36 min in one acquisition
+  (2026-12-07 03:21-03:57Z) and starved other sessions; the lock has no queue and the waiters
+  expired (NEXT.md "Lock lessons"); ql.sh had no hold cap.
+  The auditor split to one acquisition per mutant after the main session's note.
+- Rule: one lock acquisition per mutant, <= ~5 min per hold, and the brief states it.
+- Sources: audit/2026-12-07/TRIAGE.md "Not findings, recorded" (process);
+  `.handoff/NEXT.md` "Lock lessons".

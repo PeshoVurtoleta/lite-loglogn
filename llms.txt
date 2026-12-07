@@ -542,7 +542,7 @@ measurements" below (REPORTED, gates nothing).
 ## Design bounds
 
 - Zero runtime deps; node:test only; ASCII-only source.
-- Single PascalCase main file LogLogN.js; sideEffects: false; tree-shakeable
+- Single PascalCase main file LogLogN.js; sideEffects: false (gated by test/ImportAudit.test.js); tree-shakeable
   named exports, no barrel.
 - Bounded integer universe, word-RAM model: keys are w-bit integers in [0, U),
   w <= 32. Fixed, preallocated capacity. Fail closed on every unverified state;

@@ -79,11 +79,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   array whose keys all sit in one bucket reads `has` 16 -> 18 (from the same search, not a gated
   row). Three new RoaringCount rows (`rs1-skew-4096-b13-hole` has / successor / predecessor,
   direct and paged) gate the 18 / 19 / 20 worst.
-- Dev-only: the `@zakkster/lite-utils` ^1.0.0 devDependency replaces the copied
-  `test/tools/inlining-budget-diff.sh` (copy-vs-bin parity: 12/12 traces agreed before the copy was
-  retired). New `npm run gates:bytecode` (a second oracle for the bytecode pins) and
-  `npm run test:liteutils` are in `verify`; the bin self-tests run in `verify`, not in `npm test`
-  (about 70 s serial). Nothing shipped changes.
+- Dev-only: the `@zakkster/lite-utils` ^1.4.2 devDependency (nine bins; was ^1.0.0) replaces the
+  copied `test/tools/inlining-budget-diff.sh` (copy-vs-bin parity, measured against the 1.0.0 bin:
+  12/12 traces agreed before the copy was retired). New `npm run gates:bytecode` (a second oracle
+  for the bytecode pins) and `npm run test:liteutils` are in `verify`; the bin self-tests run in
+  `verify`, not in `npm test` (eight bin self-tests pinned at the counts measured on 1.4.2;
+  `alloc-per-op` prints no count line and is left out). New `test/ImportAudit.test.js` (in `npm
+  test`, 20 tests): the lite-utils `import-audit` bin reads `LogLogN.js` `VERDICT CLEAN`, gating
+  `sideEffects: false`, with static checks of `main` and `exports['.']` and must-fail controls (a
+  leaked global reads DIRTY `G`, an unref'd timer DIRTY `H`, a missing path NO-VERDICT). Known
+  limit: a module that only writes to stdout at import audits CLEAN. `npm run alloc:report`: at
+  1.4.2 the bin itself reads the control NONZERO (`ROW ctl NONZERO 1`; the 1.0.0 run read
+  `NONZERO-FLIP 2`); the judge keeps the flip acceptance. Nothing shipped changes.
 
 ## [0.6.0] - 2026-11-06
 

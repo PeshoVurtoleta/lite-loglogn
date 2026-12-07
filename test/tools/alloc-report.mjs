@@ -21,8 +21,10 @@
 // edge flip"): a control NO-VERDICT / 2 whose ONLY reason is the null control (run k's young count differs from
 // run 1's: a GC at the window edge) and whose one "young per run" list is all >= 1 is accepted as
 // `ROW ctl NONZERO-FLIP 2 young=<y1>,..,<yN>`; it does not raise the exit. Both lines are parsed strictly in the
-// formats allocation-diff.sh 1.0.0 prints (see flipYoung); anything else is a control NO-VERDICT. Members keep the
-// strict judge: a member flip is NO-VERDICT.
+// formats allocation-diff.sh 1.0.0 printed (see flipYoung); anything else is a control NO-VERDICT. Members keep the
+// strict judge: a member flip is NO-VERDICT. At the installed lite-utils 1.4.2 a `--zero` run with a young GC in
+// every run reads NONZERO / 1 whatever the per-run counts, so the real bin no longer reaches the AL-2 path (line
+// numbers at flipYoung); the code is unchanged and whether AL-2 stays is a maintainer ruling.
 //
 // stdout: two head lines (the REPORTED tag; node version, LIB sha256/8), six `ROW <name> <word> <rc|->` lines
 // (word = ZERO | NONZERO | NO-VERDICT | FAIL | NOT-RUN; ctl also NONZERO-FLIP, with a young= field), then
@@ -181,15 +183,26 @@ function finish() {
     process.exit(rc);
 }
 
-// AL-2: the control's young-per-run list when its NO-VERDICT is a pure edge flip, else null. Formats pinned from
-// node_modules/@zakkster/lite-utils/allocation-diff.sh 1.0.0:
-//   reason  :1270 say "  NO-VERDICT -- driver: $JWHY" with JWHY from :590
+// AL-2: the control's young-per-run list when its NO-VERDICT is a pure edge flip, else null. The two formats were
+// pinned from allocation-diff.sh 1.0.0; re-read 2026-12-07 against the installed
+// node_modules/@zakkster/lite-utils/allocation-diff.sh 1.4.2 (every line number below is 1.4.2's):
+//   reason  :1321 say "  NO-VERDICT -- driver: $JWHY" (the --zero branch, :1317-1333), JWHY from judge. The reason
+//           RE_WHY parses,
 //           "null control: run <k> differs from run 1 (<n> kind(s) differ, first: run 1 x<a> | run <k> x<b>  <kind>)"
-//           (the judge's LAST check, :582-591: every earlier reason -- driver exit, unparseable trace, no fence GC,
-//           guard count, old-generation GC -- passed for every run before it is reached)
-//   counts  :597 side_line "  driver: run 1 <counts>; young per run <YL0>", counts() :530-538 =
+//           is still built at :609-613 (the judge's LAST check: every earlier reason -- driver exit, unparseable
+//           trace, no fence GC, guard count, old-generation GC -- passed for every run before it is reached), but
+//           in DIFF mode only. Under --zero a multiset difference sets `JEQ=0; continue` (:608) and gives no reason:
+//           the --zero null control is per question (:596-603; upstream CHANGELOG 1.1.2 "Changed") and fires only
+//           when run 1 and run k disagree on young 0 vs young >= 1, as
+//           "null control: run <k> differs from run 1 (--zero: run 1 young <a> | run <k> young <b>)" (:601).
+//           RE_WHY does not match that line, and its list holds a 0, which the >= 1 rule below rejects too.
+//           A --zero run with young >= 1 in every run and moving counts now ends
+//           "  NONZERO -- young GC(s) in the window in every run (young per run <YL0>)", exit 1 (:1330), which the
+//           strict judge reads as NONZERO / 1. So at 1.4.2 no run of the real bin makes flipYoung return non-null:
+//           the path is reached by a fake bin only (test/AllocReport.test.js).
+//   counts  :620 side_line "  driver: run 1 <counts>; young per run <YL0>" (called at :1319), counts() :543-550 =
 //           "young <y>[ [<kind> x<n>, ..]], old <o> in the window; <g> GC line(s) before the fence, <p> after end",
-//           YL0 :1260-1261 = comma-joined run young counts, "-" for a run that did not exit 0
+//           YL0 :1311-1312 = comma-joined run young counts, "-" for a run that did not exit 0
 // Required: exit 2, no signal, stdout VERDICT lines exactly ["VERDICT NO-VERDICT"], none on stderr; exactly one
 // "  NO-VERDICT -- " line and it is the null-control one; exactly one "young per run" line, old 0; every list entry a
 // canonical decimal >= 1; the list's first entry = run 1's young; 2 <= k <= N; runs 2..k-1 equal run 1 and run k's

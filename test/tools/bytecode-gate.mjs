@@ -12,7 +12,7 @@
 // (lln-bcg-*, removed on every exit path) behind a run.mjs that sets $LLN_LIB, then
 //   bytecode-budget --node <process.execPath> --max fn=N,.. --node-version v26.8.2 --out DIR run.mjs
 // The bin counts EVERY function of a gated name (a multiset), hence one driver per member.
-// Parsed per fn (bytecode-budget.sh 1.0.0 gate-mode lines, :1567-1574):
+// Parsed per fn (bytecode-budget.sh 1.4.2 gate-mode lines, :1569 and :1574 in the per-fn loop :1561-1576):
 //   "  <fn>: <count> match(es): <l1,l2,..>"   and   "  <fn>: <WITHIN|OVER|NO-VERDICT> -- <why>"
 // A member FAILS (exit 1) on: VERDICT OVER; a count other than EXPECTED (default 1: a stray same-name compile is a
 // FAIL, never a raised count); a pinned length != its pin (EQUALITY, roar + veb); an expected fn with no line;

@@ -1,6 +1,6 @@
 # @zakkster/lite-loglogn
 
-Version: 0.6.0
+Version: 0.7.0
 License: MIT (c) Zahary Shinikchiev <shinikchiev@yahoo.com>
 Runtime dependencies: none. ESM only. ASCII-only source. sideEffects: false.
 Node: >= 18.
@@ -450,8 +450,8 @@ measurements" below (REPORTED, gates nothing).
 
 ## Gates and measurements (tiered)
 
-- DETERMINISTIC (npm test = 1287 tests, 1286 pass, 1 skipped (the opt-in DEEP small-scope run), 0 fail,
-  the full-suite gate run of 2026-12-06, Node v26.8.2, 1 run, exit 0, host QUIET, load1 1.90; also npm run verify = test + test:types + torture + test:perf + gates:bytecode + test:liteutils): exact counts (words for
+- DETERMINISTIC (npm test = 1323 tests, 1322 pass, 1 skipped (the opt-in DEEP small-scope run), 0 fail,
+  the 0.7.0 release verify run of 2026-12-07, Node v26.8.2, 1 run, exit 0, host PRELIMINARY, load1 3.94 -> 8.59 vs baseline 1.34; also npm run verify = test + test:types + torture + test:perf + gates:bytecode + test:liteutils): exact counts (words for
   StratifiedBitset and vEBTree, level-table touches for XFastTrie, touches + bucket reads + word moves for YFastTrie), seeded oracle fuzz,
   sibling oracles (lite-o1 BitSet / EliasFano, lite-logn Scapegoat + SortedArray;
   0 divergences), space pins, tier parity, bytecode-size gates, a parity pin of

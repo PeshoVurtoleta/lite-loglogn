@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-07
+
 ### Added
 
 - **Dev-only: `npm run alloc:report` (REPORTED, never a gate).** `test/tools/alloc-report.mjs` and six drivers `test/tools/alloc-{ctl,roar,veb,xft,yft,sb}.mjs` run `allocation-diff --zero` on a must-allocate control and the five members; `test/AllocReport.test.js` (39 tests) gates its verdict judge against a fake bin. Not shipped; `LogLogN.js` is unchanged.
@@ -20,6 +22,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **npm scripts `test:demo`, `demo`, `demo:serve`.** `test:demo` runs
   `node --expose-gc --test demo/Demo.test.mjs`; it is not part of `npm test` or `npm run verify`.
   `demo` prints the Node-side smoke table; `demo:serve` serves the page on 127.0.0.1.
+- **Gates at this tree (DETERMINISTIC).** `npm test`: 1323 tests, 1322 pass, 1 skipped
+  (the opt-in DEEP small-scope run), 0 fail (2026-12-07, Node v26.8.2, LogLogN.js 8b8072bd; the
+  0.7.0 release verify, 1 run, its six scripts in `verify`'s order, each under its own quiet-lock
+  hold; the host was PRELIMINARY for `npm test` (load1 3.94 -> 8.59, baseline 1.34), test:types
+  and torture, and QUIET for the three after them). Every step exited 0: test:types 0; torture
+  GATE leak 0/0, gc 0/0, alloc 0 B/op, R lanes 93/93, R controls 19/19; test:perf 72/72
+  (`quiet-lock run --strict`, load1 2.08); gates:bytecode roar / veb / xft / yft PASS;
+  test:liteutils 26/26. `npm run test:demo`, the release step outside `verify`: 29/29 (host
+  PRELIMINARY, load1 5.15).
 
 ### Changed
 
@@ -79,10 +90,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   array whose keys all sit in one bucket reads `has` 16 -> 18 (from the same search, not a gated
   row). Three new RoaringCount rows (`rs1-skew-4096-b13-hole` has / successor / predecessor,
   direct and paged) gate the 18 / 19 / 20 worst.
+- `LogLogN.d.ts` comments follow the engine; no type changes. The RoaringSet `byteLength` formula
+  term per large slot reads 8,522 (was 8,456) with its three examples and the `maxLarge` parameter
+  note, the read-bounds paragraph carries the searched worsts above, `successor` / `predecessor`
+  bytecode reads 577 / 694 B (was 610 / 727 B; still over the 460 B inlining limit; pinned in
+  `test/RoaringBytecode.test.js`), and the example conversion, the 4,097th array add, reads 4,114
+  (was 4,117; 2,118 writes and 2,114 moves unchanged; gated in `test/RoaringCount.test.js`).
 - Dev-only: a new `@zakkster/lite-utils` ^1.4.2 devDependency (nine bins; 0.6.0 had no lite-utils
   entry and kept a copied script in `test/tools/`) replaces the copied
   `test/tools/inlining-budget-diff.sh` (copy-vs-bin parity, measured against the 1.0.0 bin: 12/12
-  traces agreed before the copy was retired). New `npm run gates:bytecode` (a second oracle for the
+  traces agreed before the copy was retired). `npm run inline-budget-diff` now runs the bin through
+  `test/tools/lu-pair.mjs`, and two new npm scripts, `deopt-diff` and `ic-diff`, run the lite-utils
+  bins of those names the same way (STATISTICAL, REPORTED, never a gate; a VERDICT line is
+  required: exit 0 SAME / 1 DIFF / 2 NO-VERDICT). New `npm run gates:bytecode` (a second oracle for the
   bytecode pins) and `npm run test:liteutils` are in `verify`; the bin self-tests run in `verify`,
   not in `npm test` (eight bin self-tests pinned at the counts measured on 1.4.2; `alloc-per-op`
   prints no count line and is left out). New `test/ImportAudit.test.js` (in `npm test`, 20 tests):
@@ -790,7 +810,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   / cross-linked recipe, never a drifting reimplementation). Each carries the
   "Recommended resolution -- PENDING USER RATIFICATION at review" stamp.
 
-[Unreleased]: https://github.com/PeshoVurtoleta/lite-loglogn/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/PeshoVurtoleta/lite-loglogn/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/PeshoVurtoleta/lite-loglogn/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/PeshoVurtoleta/lite-loglogn/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/PeshoVurtoleta/lite-loglogn/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/PeshoVurtoleta/lite-loglogn/compare/v0.4.0...v0.4.1

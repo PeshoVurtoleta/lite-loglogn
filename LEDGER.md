@@ -9,7 +9,7 @@ cleared.*
 Numbering note: entries are numbered once, in section order (A #1-#16, B #17-#29, C #30-#39, D
 #40-#46, #54); #55 is at the end of section A; #47-#51 are the 2026-11-06 pre-release audit (end of
 section B); #52 and #53 are in section C (after #39). #56 and #57 are at the end of section B (after #51); #58 is at the end of
-section C (after #53). #59 is at the end of section A (after #55); #60 at the end of section B (after #57); #61 and #62 at the end of section C (after #58). #65 and #66 are at the end of section B (after #60, under "Pre-release audit 2026-12-07"); #67 at the end of section C (after #62); #68 at the end of section D (after #54); #69 at the end of section C (after #67). #63 and #64 are the audit fix burst's batch b (both section B, placed after #66). A new entry takes the next free number (#70 on) and is placed at the end of its
+section C (after #53). #59 is at the end of section A (after #55); #60 at the end of section B (after #57); #61 and #62 at the end of section C (after #58). #65 and #66 are at the end of section B (after #60, under "Pre-release audit 2026-12-07"); #67 at the end of section C (after #62); #68 at the end of section D (after #54); #69 at the end of section C (after #67). #63 and #64 are the audit fix burst's batch b (both section B, placed after #66). #70 and #71 are at the end of section D (after #68). A new entry takes the next free number (#72 on) and is placed at the end of its
 section; existing numbers never move. Commit ids are as on `main` after the maintainer's
 message rewrites (see #42); a pre-rewrite id appears only in #42, as the id that moved
 (a57c46f, f480ab4, 5601706 are not on main). `.handoff/` is gitignored: its paths resolve in
@@ -28,9 +28,9 @@ vEB PLAN A9, vEB PLAN C-19).
 1. **A gate fails open until a control proves it closed.** Every checker row needs a control
    that fails on that row alone; an unknown kind, a NaN, a write undone before the compare, a
    crashed or timed-out mutant is a FAIL, never a pass. An exemption outlives the line it
-   excused unless a must-fail deletes it with that line. *(#22, #23, #24, #25, #26, #28, #49, #60, #61, #63, #64)*
+   excused unless a must-fail deletes it with that line. *(#22, #23, #24, #25, #26, #28, #49, #60, #61, #63, #64, #70, #71)*
 2. **An expected value never comes from the thing it checks.** Not from the code or list under
-   test, not from a constant, not from one PRNG stream that also draws the ops. *(#27, #46)*
+   test, not from a constant, not from one PRNG stream that also draws the ops. *(#27, #46, #70)*
 3. **Bytes in a hot body are the budget.** A dead exit, an inline `instanceof`, an early reject
    or a size-class promote costs bytecode the inliner counts; every hot body is pinned and
    every shrink is re-counted. *(#3, #5, #11, #35, #63)*
@@ -46,14 +46,14 @@ vEB PLAN A9, vEB PLAN C-19).
 8. **Counts, traces and searches each prove one thing.** Counts are not time; EXPECTED is not
    TRACED; a hill-climb maximum is a lower bound. *(#35, #36)*
 9. **A doc claim is gated, engine-derived, or removed.** An exception recorded in one place
-   (an ADR) reaches every surface that states the rule. *(#29, #40, #48, #64, #66)*
+   (an ADR) reaches every surface that states the rule. *(#29, #40, #48, #64, #66, #71)*
 10. **A REJECT chain names a class: close the class, not the survivor; park after the second
     REJECT.** *(#40, #41)*
 11. **Name a build by its content, not its commit id.** Rewrites and autostash move ids and
     files under a running burst. *(#42, #44)*
 12. **When engine and contract disagree, the maintainer picks which one moves, and the loser
     is recorded.** *(#12, #17, #21)*
-13. **Quote the claim, not the reviewer's sentence.** *(#45, single incident)*
+13. **Quote the claim, not the reviewer's sentence.** *(#45, #70)*
 14. **A DETERMINISTIC gate may not rest on an unverified JIT decision.** A control that only
     flips when TurboFan boxes a value either checks the tier or reports no verdict; otherwise
     load turns it into a coin. *(#31, #50)*
@@ -724,3 +724,43 @@ by file sha8). Sources: audit/2026-12-07/TRIAGE.md, opus-5.5_FINDINGS.md, fable-
 - Rule: one lock acquisition per mutant, <= ~5 min per hold, and the brief states it.
 - Sources: audit/2026-12-07/TRIAGE.md "Not findings, recorded" (process);
   `.handoff/NEXT.md` "Lock lessons".
+
+### #70 -- A test author's own mutant table read clean while a third of fresh mutants survived; a brief carried a wrong id into a doc *(2026-12-08, Benchmark-ADOPT burst 5)*
+- The A-B4 test author (test/Bench.test.mjs, 46 -> 114 tests) worked from two reviewers' mutant
+  lists and its own table read 55 of 56 killed. The reviewer's 31 fresh mutants: 20 killed, 11
+  survived. One blocker class: the D5 rows took the expected bundle sizes back from the cell
+  under test (Law 2), so a cell that always bundled one member passed. One fix round closed 9
+  of the 11; the last two sit on lanes no test input reaches (bench NEXT.md FILLER BA-32).
+- In the same burst the docs brief said "Bench v2 pure pieces" (the ROADMAP's wording) where
+  bench PLAN AD-2 says v3; the helper copied it into a CHANGELOG sentence and the doc
+  review rejected it (Law 13).
+- The author's driver counted a kill as "fail count > 0 inside the pattern"; the reviewer's
+  required ERR_ASSERTION in the NAMED test. The two rules disagree on a crash.
+- Rule (Law 1, Law 2, Law 13): an author's mutant table is a sample of the mutants the author
+  thought of, never the review; a kill is ERR_ASSERTION in the named test, in the author's
+  driver too; a brief quotes the addendum by id and text, not a roadmap paraphrase of it.
+- Sources: HISTORY.md (Benchmark-ADOPT burst 5: "Review", FILLERS BA-32, BA-37, BA-38);
+  `.handoff/evidence/bench-adopt-5/a-b4-mutants.txt` (the table on the final bytes);
+  `.handoff/overlay/bench-adopt-5-u1-r1/mut/`.
+
+### #71 -- A true plan assertion had no test, and the task's new test file sat outside the `npm test` glob *(FOUND 2026-12-08, Benchmark-ADOPT burst 6 qa; the gate rows are PARKED)*
+- qa mapped the 22 plan assertions to named tests: 24 of 24 revert rows were killed, and two
+  rows read UNGATED. One was bench PLAN A8, "`npm run bench` stays out of `verify`": true on
+  HEAD f65fbe0, read by no test, so appending the bench to `verify` or `test` in package.json
+  turned no gate red.
+- The burst's task text allowed qa one new file, test/BenchQa.test.mjs. The `test` script is
+  `node --test test/*.test.js test/Bench.test.mjs`: a second `.mjs` test file is run by no
+  script (#54 (a) is the same trap from the other side). The qa brief named the glob and told
+  qa to stop rather than add the file; nothing was added.
+- Rule (Law 1, Law 9): a static assertion (a script line, a `files[]` entry, an import ban) gets
+  a row that reads the file it speaks about, with a control; a brief that names a new test file
+  names the script that runs it.
+- Ruled (maintainer, 2026-12-08): the A8 rows go into test/Bench.test.mjs (bench PLAN AD-27).
+- The first rows were REJECTED at review r1, read without a run: a pre / post hook of a reached
+  script was not walked, two branches of the checker had no control, and an `npm` token the
+  walker could not resolve (`npm run -s bench`) was skipped as clean. Ruled (maintainer,
+  2026-12-08, Law 1): the checker fails closed on such a token (bench PLAN AD-28). The rows are
+  parked; at the end of burst 6 A8 is still UNGATED.
+- Sources: `.handoff/evidence/bench-adopt-6/qa-table.md` (F-2), `qa-revert.out`,
+  `u3-review-r1.md`; `.handoff/bench-adopt/brief-b6-qa.md` :55-57;
+  `.handoff/PLAN-bench-adopt.md` AD-27, AD-28.

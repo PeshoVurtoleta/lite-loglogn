@@ -45,6 +45,8 @@
     "test:demo": "node --expose-gc --test demo/Demo.test.mjs",
     "demo": "node demo/Visualize.mjs",
     "demo:serve": "node demo/serve.mjs",
+    "bench": "node benchmark/Bench.mjs",
+    "bench:report": "node benchmark/Bench.mjs && node benchmark/Report.mjs",
     "verify": "npm test && npm run test:types && npm run torture && npm run test:perf && npm run gates:bytecode && npm run test:liteutils"
   },
   "keywords": [

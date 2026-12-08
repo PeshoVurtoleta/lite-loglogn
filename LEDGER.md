@@ -9,7 +9,7 @@ cleared.*
 Numbering note: entries are numbered once, in section order (A #1-#16, B #17-#29, C #30-#39, D
 #40-#46, #54); #55 is at the end of section A; #47-#51 are the 2026-11-06 pre-release audit (end of
 section B); #52 and #53 are in section C (after #39). #56 and #57 are at the end of section B (after #51); #58 is at the end of
-section C (after #53). #59 is at the end of section A (after #55); #60 at the end of section B (after #57); #61 and #62 at the end of section C (after #58). #65 and #66 are at the end of section B (after #60, under "Pre-release audit 2026-12-07"); #67 at the end of section C (after #62); #68 at the end of section D (after #54). #63 and #64 are the audit fix burst's batch b (both section B, placed after #66). A new entry takes the next free number (#69 on) and is placed at the end of its
+section C (after #53). #59 is at the end of section A (after #55); #60 at the end of section B (after #57); #61 and #62 at the end of section C (after #58). #65 and #66 are at the end of section B (after #60, under "Pre-release audit 2026-12-07"); #67 at the end of section C (after #62); #68 at the end of section D (after #54); #69 at the end of section C (after #67). #63 and #64 are the audit fix burst's batch b (both section B, placed after #66). A new entry takes the next free number (#70 on) and is placed at the end of its
 section; existing numbers never move. Commit ids are as on `main` after the maintainer's
 message rewrites (see #42); a pre-rewrite id appears only in #42, as the id that moved
 (a57c46f, f480ab4, 5601706 are not on main). `.handoff/` is gitignored: its paths resolve in
@@ -608,6 +608,38 @@ by file sha8). Sources: audit/2026-12-07/TRIAGE.md, opus-5.5_FINDINGS.md, fable-
 - Rule (Law 1, Law 6): classify a child from its output, never from a hang; set
   `process.exitCode` instead of calling `process.exit()`; cap the child with a timeout.
 - Sources: audit/2026-12-07/TRIAGE.md "Not findings, recorded" (harness trap).
+
+### #69 -- An allocation verdict read non-zero only after other cells had run: a non-Smi field loaded by unoptimized code *(MEASURED 2026-12-08, Benchmark-ADOPT burst 4; engine change DEFERRED by the maintainer)*
+- In the 40-cell quick in-process bench run, YFastTrie / D6 (delete-then-add churn, U 2^20) read
+  16 B per 512 ops at n 256 (0.03125 B/op, 3 of 3 runs); the same cell read 0 in a one-cell
+  process and in the spawned `--cell` child.
+- Cause, measured: the load of `this._u` in the key guard of XFastTrie.add / delete
+  (LogLogN.js:596 / :634 at 8b8072bd, reached from YFastTrie._split / _shrink) allocates one 16 B
+  HeapNumber per call while that function has no optimized code AND the `_u` field of the class
+  holds a non-Smi number. The field turns non-Smi for every instance of the class once one
+  instance is built with a universe that arrives as a HeapNumber (`2 ** w` computed at run time,
+  benchmark/Witness.mjs:503, reached by D1 of every member) or with a universe >= 2^31.
+  Reproducer (engine only, add pinned unoptimized by `%NeverOptimizeFunction`): 16.000 B per
+  add(present) call after `new XFastTrie(2 ** 12, 16)` or `(2 ** 32, 16)`, 0 after
+  `new XFastTrie(4096, 16)`; non-zero 5 of 5, control 0 of 5, re-run once by the orchestrator.
+  Forcing Maglev or TurboFan code returns the reading to the fresh one. The heap sampler puts
+  the bytes on `_split > add`, only in a polluted process. Node v26.8.2, V8 14.6, arm64, pointer
+  compression off; byte counts, 7 lock holds, host PRELIMINARY.
+- Not measured: why the cold function stays unoptimized for more than 1 M ops; the same guard
+  shape in the other classes and in YFastTrie's own methods; a pointer-compressed engine.
+- Trap: an allocation reading depends on the tier of a COLD function and on a per-class field
+  state that any earlier instance can change. A zero read in one process is not a zero for
+  another process.
+- Rule (Law 6, Law 8): an allocation verdict is taken in a process that has run exactly one cell
+  (one cell per child, as `npm run bench` does); a process that has run other cells reports its
+  reading as a reading, never as the verdict.
+- Ruled (maintainer, 2026-12-08, Law 12): LogLogN.js is not changed inside Benchmark-ADOPT; a
+  research-first engine unit follows the program (a bound guard that boxes at no tier:
+  canonicalize at the store, or keep U - 1 as int32 bits -- only the second covers U >= 2^31).
+  The bench keeps one cell per process and A5 stays a spawned-child gate (bench PLAN AD-26).
+- Sources: `.handoff/research/d6-yft/REPORT.md` (repro.mjs, table1.txt .. table4.txt, prof.txt,
+  decisive.txt, verify-orchestrator.txt); `.handoff/evidence/bench-adopt-3/a-b2-cells-2.txt`;
+  `.handoff/PLAN-bench-adopt.md` AD-25, AD-26.
 
 ---
 

@@ -6,6 +6,39 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **Benchmark suite (repo-only; `benchmark/` is not in the tarball).** The lite-o1 bench kit is
+  adopted at cf38e24: `Harness.mjs` and `Template.mjs` are byte-identical, sha-pinned copies. Of
+  the kit's later Bench v3 additions only the pure pieces are used: the op classes, cache bands,
+  Pareto and sparse-tax helpers. Not adopted (recorded in `Matrix.NOT_ADOPTED`, each with its
+  reason): the other two Bench v3 lanes, spike attribution and the `clear()` witness panel, for
+  all five members. Around them: the applicability matrix and subjects
+  (5 members x 8 dimensions = 40 cells; a non-applicable cell reads `'n/a'`, never 0), the
+  memory kernel (footprint vs U and vs n, the co-headline, never speed without space), the witness
+  kernel (the U-sweep double-log fit, both axes REPORTED, plus the O(log n) crossover foil), the
+  eight dimensions D1..D8, a one-cell-per-process runner and an HTML report, and
+  `benchmark/METHODOLOGY.md`. Foils: the `@zakkster/lite-logn` Scapegoat, a sorted array on read
+  cells, and a native `Set` on StratifiedBitset only. `LogLogN.js` is unchanged; `files[]` is
+  unchanged and has no `benchmark/` entry.
+- **Tests.** `test/Bench.test.mjs` (114 tests), `test/BenchMemory.test.js` (35) and
+  `test/BenchWitness.test.js` (60) run inside `npm test` (DETERMINISTIC tier; per-file counts from
+  this cycle's run logs, no `npm test` total yet). `test/Bench.test.mjs` gates the verbatim
+  pins, the matrix, determinism, space-with-speed (D1 bytes === construct().byteLength === D3
+  peakBackingBytes), the D6 allocation verdict on five spawned one-cell `--expose-gc` children,
+  retention churn, the report fixture rows, the CLI refusals and the main guards.
+- **Tiers.** Every timing figure the suite prints is REPORTED: this package has no CI for it and
+  nothing timed gates anything. The D6 allocation verdict is defined for a process that ran exactly
+  one cell, which is what `npm run bench` spawns; see LEDGER #69 for why (the `_u` key guard of
+  `XFastTrie.add` / `delete`). An engine follow-up, "Box-free bound guard", is queued in
+  ROADMAP.md; it is research-first and not part of this program.
+
+### Changed
+
+- **Package scripts.** `bench` (`node benchmark/Bench.mjs`) and `bench:report` (the same, then
+  `node benchmark/Report.mjs`) are restored; this reverses the 0.3.0 removal, which was made while
+  `benchmark/` did not exist. Neither is part of `npm test` or `npm run verify`.
+
 ## [0.7.0] - 2026-12-07
 
 ### Added

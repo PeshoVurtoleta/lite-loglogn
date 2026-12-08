@@ -81,8 +81,8 @@ cannot leak into the next.
   can read a non-zero rate (YFastTrie churn, 16 B per bucket split or merge, until
   the inner XFastTrie.add / delete has optimized code; LEDGER #69). A `false`
   verdict is printed in the summary table and in the report; it does not change the
-  exit code. The gate for that rule is the spawned-child test, owed by
-  `test/Bench.test.mjs` (A5), not yet present.
+  exit code. The gate for that rule is the spawned-child test in
+  `test/Bench.test.mjs` (A5).
 - D7 Scalability across key types, universe sizes and load factors. Every member
   is a set of integers in [0, U), so string and object keys read `n/a`. The
   universe sweep runs `Matrix.UNIVERSE_SWEEP` and then two bound rows, the engine

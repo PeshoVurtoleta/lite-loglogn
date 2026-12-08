@@ -350,6 +350,10 @@ StratifiedBitset (v0.2.0)  <-- headline; brings up witness (both sweeps) + tortu
                  |
                  v
         Benchmark-ADOPT (port lite-o1 Bench v2 + double-log fit + crossover foil + memory kernel)
+              <-- in progress 2026-12-08 (repo-only; qa + the REPORTED run owed)
+                 |
+                 v
+        Box-free bound guard (engine unit)  <-- queued, research-first, after Benchmark-ADOPT (see its brief)
                  |
                  v
         FusionTree spike S0-S2 (magic or wall, one research session; .handoff/research/fusion/)  <-- RAN early
@@ -876,7 +880,11 @@ DONE WHEN
 ---
 package: "@zakkster/lite-loglogn"
 version_target: repo-only (no version bump; LogLogN.js byte-identical)
-status: planned
+status: in progress (2026-12-08: framework + matrix, memory kernel, witness kernel, dimensions / runner /
+        report landed repo-only in 74f9fd1, ff7c1eb, 8bc1eed, 36d7ea9; the test extension of
+        test/Bench.test.mjs is approved at review and awaits its commit and gate; OWED: qa on the
+        program's ASSERTIONS and the REPORTED bench run -- no bench number is published yet; LogLogN.js
+        byte-identical throughout; engine follow-up queued: "Box-free bound guard", below)
 gc_maxMajor: 0
 gc_maxPauseMs: 4
 alloc_bytes_per_op: 0
@@ -932,6 +940,74 @@ DONE WHEN
   Bench v2 ported verbatim (+ Template.mjs + METHODOLOGY.md); the double-log fit, the crossover
   foil, and the memory co-headline kernel added; every member wired; Bench.test green; nothing
   new shipped in the pack
+```
+
+===============================================================================
+# Box-free bound guard -- the `_u` key guard of XFastTrie.add / delete (engine unit, queued)
+===============================================================================
+
+```markdown
+---
+package: "@zakkster/lite-loglogn"
+version_target: to be ruled (an engine change: at least a patch)
+status: queued (research-first; after Benchmark-ADOPT; NOT a coder task of that program)
+gc_maxMajor: 0
+gc_maxPauseMs: 4
+alloc_bytes_per_op: 0
+leak_cycles: 4096
+peers: ["@zakkster/lite-gc-profiler", "@zakkster/lite-leak"]
+depends_on: [Benchmark-ADOPT]
+gate_note: research first; the maintainer rules the research pass's Q-ids BEFORE any planner pass;
+           sources = LEDGER #69, PLAN-bench-adopt.md AD-26, .handoff/research/d6-yft/REPORT.md
+---
+
+# lite-loglogn -- a bound guard that boxes at no tier
+
+PURPOSE
+  Fact (LEDGER #69, measured in `.handoff/research/d6-yft/REPORT.md`; no figure repeated here): the
+  key guard of `XFastTrie.add` / `delete` (LogLogN.js:596 / :634 at 8b8072bd, reached from
+  `YFastTrie._split` / `_shrink`) loads `this._u`. That load boxes one HeapNumber per call while
+  the function has no optimized code AND the class's `_u` field holds a non-Smi number. The field
+  turns non-Smi for every instance once any XFastTrie is built with a universe that arrives as a
+  HeapNumber, or with U >= 2^31. So an allocation reading of XFastTrie / YFastTrie depends on what else the
+  process built before it. The Benchmark-ADOPT bench works around it by running one cell per
+  process; it does not mask anything.
+  RULED INPUTS, not a decision (AD-26): E-a canonicalize `_u` at the store; E-b keep U - 1 as int32
+  bits. Only E-b covers U >= 2^31. The research pass picks; the maintainer rules its Q-ids before any planner pass.
+
+TASKS
+  - A research burst FIRST (probes + a PROPOSAL, no source edit). Its questions (BA-29 open inputs):
+    - why does XFastTrie.add stay without optimized code for more than 1 M ops after its Maglev
+      code is dropped?
+    - does the same guard shape in StratifiedBitset, vEBTree, RoaringSet and YFastTrie's own guards
+      (LogLogN.js :1148, :1159, :1188, :1209, :1225 at 8b8072bd) show the same reading? (not
+      measured)
+    - at which exact statement does a universe first become a HeapNumber? (hypothesis only)
+    - what does a pointer-compressed engine read? (not run)
+    - does test/torture.mjs or test/perf ever build an XFastTrie / YFastTrie with a non-Smi
+      universe? (their zero readings are claims about their own process)
+    - is there a reproducer that needs no natives flag?
+  - Only after the maintainer's ruling: planner -> coder -> review.
+
+ASSERTIONS (owed by that future unit; each "must")
+  - A gate that fails on the old code: an in-process allocation read taken after a HeapNumber-
+    universe instance exists (tier checked, or no verdict: LEDGER Law 14).
+  - Parity against `git show HEAD:LogLogN.js`.
+  - `npm run torture` unchanged.
+  - Every bytecode / inlining pin re-counted (Law 3).
+  - The bench's one-cell-per-process rule must stay, whatever the engine does.
+
+HOT PATH
+  Yes: the guard sits in XFastTrie.add / delete and YFastTrie's split / shrink paths. Bytes in the
+  body count (package law); the research pass reports the byte cost of each option.
+
+NON-GOALS
+  No masking in benchmark/Subjects.mjs or Witness.mjs (AD-26 (2)). No API change. No new member.
+
+DONE WHEN
+  the research PROPOSAL is ruled by the maintainer; then: the guard reads no HeapNumber at any tier
+  with a non-Smi universe, the owed gate is red on the old code and green on the new, parity and
+  torture hold
 ```
 
 ### Tier 2 -- queued, one per session (RESEARCH.md section 4, Tier 2)

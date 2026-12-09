@@ -62,6 +62,7 @@ import * as MATRIX from '../benchmark/Matrix.mjs';
 import {
     makeSubject, makeBaseline, makeCounterFoil, makeChurn, construct, seedKeys, traceHash, answerHash, backingBytes,
 } from '../benchmark/Subjects.mjs';
+import * as SUBJECTS_NS from '../benchmark/Subjects.mjs';
 
 const PKG_URL = new URL('../package.json', import.meta.url);
 const pkg = JSON.parse(readFileSync(PKG_URL, 'utf8'));
@@ -1387,6 +1388,40 @@ test('A6 U5 control: the checker names exactly one offender for each bad hand-bu
         ['makeChurn named outside a direct call 2 times (at most 1: the import list)'], 'an alias is an offender');
     assert.deepEqual(churnCallOffenders('import { makeChurn } from "./Subjects.mjs";\n' + GOOD_CALLS + 'makeChurn.call(null, member, point, d);\n'),
         ['makeChurn named outside a direct call 2 times (at most 1: the import list)'], 'makeChurn.call( is an offender');
+    assert.deepEqual(churnCallOffenders('import { makeChurn } from "./Subjects.mjs";\n' + GOOD_CALLS + 'makeChurn?.(m, p, d);\n'),
+        ['makeChurn named outside a direct call 2 times (at most 1: the import list)'], 'makeChurn?.( is an offender');
+});
+
+// BA-49: pin the export set of benchmark/Subjects.mjs (plan C-56 / AD-30 (1): no opts key, no new export).
+// The literal is the 16 names of .handoff/evidence/bench-adopt-9/ba49-export-oracle.md (plan C-8 ten functions + the six
+// constants of the frozen pre-axis build 90e27ef). Never derived from the live module (LEDGER Law 2).
+const SUBJECTS_EXPORTS = [
+    'CHURN_SPARE_MAX', 'RING_FULL', 'RING_QUICK', 'SEED_KEYS_MAX', 'TRACE_POOL', 'TRACE_UNIVERSE',
+    'answerHash', 'backingBytes', 'construct', 'ctorArgs', 'makeBaseline', 'makeChurn', 'makeCounterFoil',
+    'makeSubject', 'seedKeys', 'traceHash',
+];
+// Order: every "added export: <name>" in the order of actual, then every "missing export: <name>" in the order of
+// expected. Whole-name exact compare (Array includes on strings), no prefix or regex match.
+function exportOffenders(actual, expected) {
+    const out = [];
+    for (const n of actual) if (!expected.includes(n)) out.push('added export: ' + n);
+    for (const n of expected) if (!actual.includes(n)) out.push('missing export: ' + n);
+    return out;
+}
+test('A6 U6 export pin: Subjects.mjs exports exactly the 16 names of the frozen pre-axis build (no new export)', () => {
+    assert.equal(SUBJECTS_EXPORTS.length, 16, 'literal has 16 names');
+    assert.equal(new Set(SUBJECTS_EXPORTS).size, 16, 'literal has no duplicates');
+    // Object.keys of a namespace lists every export, a later "export default" included.
+    assert.deepEqual(exportOffenders(Object.keys(SUBJECTS_NS), SUBJECTS_EXPORTS), [], 'export set');
+});
+test('A6 U6 control: exportOffenders names exactly one offender list for each hand-built export set', () => {
+    const E = SUBJECTS_EXPORTS;
+    assert.deepEqual(exportOffenders(E.concat('churnDraw'), E), ['added export: churnDraw'], 'added churnDraw');
+    assert.deepEqual(exportOffenders(E.filter((n) => n !== 'makeChurn'), E), ['missing export: makeChurn'], 'missing makeChurn');
+    assert.deepEqual(exportOffenders(E.map((n) => n === 'makeChurn' ? 'makeChurnX' : n), E),
+        ['added export: makeChurnX', 'missing export: makeChurn'], 'prefix is not the name');
+    assert.deepEqual(exportOffenders(E.concat('default'), E), ['added export: default'], 'added default');
+    assert.deepEqual(exportOffenders(E.slice().reverse(), E), [], 'same set reordered');
 });
 
 // ---------------------------------------------------------------- source pins (mutants 19, 30)

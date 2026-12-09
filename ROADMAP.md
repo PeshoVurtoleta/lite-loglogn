@@ -350,7 +350,7 @@ StratifiedBitset (v0.2.0)  <-- headline; brings up witness (both sweeps) + tortu
                  |
                  v
         Benchmark-ADOPT (port lite-o1 Bench v2 + double-log fit + crossover foil + memory kernel)
-              <-- in progress 2026-12-08 (repo-only; qa + the REPORTED run owed)
+              <-- done 2026-12-09 (repo-only, no version bump; LogLogN.js byte-identical)
                  |
                  v
         Box-free bound guard (engine unit)  <-- queued, research-first, after Benchmark-ADOPT (see its brief)
@@ -880,11 +880,22 @@ DONE WHEN
 ---
 package: "@zakkster/lite-loglogn"
 version_target: repo-only (no version bump; LogLogN.js byte-identical)
-status: in progress (2026-12-08: framework + matrix, memory kernel, witness kernel, dimensions / runner /
-        report landed repo-only in 74f9fd1, ff7c1eb, 8bc1eed, 36d7ea9; the test extension of
-        test/Bench.test.mjs is approved at review and awaits its commit and gate; OWED: qa on the
-        program's ASSERTIONS and the REPORTED bench run -- no bench number is published yet; LogLogN.js
-        byte-identical throughout; engine follow-up queued: "Box-free bound guard", below)
+status: done (2026-12-09; repo-only. Landed: framework + matrix, memory kernel, witness kernel,
+        dimensions / runner / report in 74f9fd1, ff7c1eb, 8bc1eed, 36d7ea9; the test extension in
+        5873f9a; docs in f65fbe0; A8, the fail-closed bench reach checker, in 17172a2; the makeChurn
+        key-distribution axis in 8e2c512. The A6 rows over the three distributions and the closing
+        docs land with the next commit(s). `npm test` MEASURED on 8e2c512 (2026-12-09, Node
+        v26.8.2): tests 1533, pass 1532, fail 0, cancelled 0, skipped 1; `npm pack --dry-run` 7
+        entries, 0 under benchmark/. With the A6 rows (test/Bench.test.mjs 116 -> 126 tests) the
+        total is EXPECTED to be 1543 tests, 1542 pass, 0 fail, 1 skipped (1533 + 10; derived, not
+        yet run). qa's two formerly UNGATED rows, A6 (the distribution clause) and A8 (the static
+        half), are gated and re-read as PASS on 2026-12-09; qa noted one clause still reached by no
+        test: the "no new export" rule of the makeChurn axis (qa F-3). The REPORTED bench run was
+        taken (4 runs, 2026-12-08); no bench number is published in a doc. LogLogN.js byte-identical
+        throughout (sha256/16 8b8072bd901d29e9), `files[]` unchanged. The plan text below is the
+        ORIGINAL brief: as built, only Harness.mjs and Template.mjs are byte-identical copies
+        (CHANGELOG [Unreleased] says the same). Engine follow-up still queued: "Box-free bound
+        guard", below)
 gc_maxMajor: 0
 gc_maxPauseMs: 4
 alloc_bytes_per_op: 0

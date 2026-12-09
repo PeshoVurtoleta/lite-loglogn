@@ -21,12 +21,26 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `benchmark/METHODOLOGY.md`. Foils: the `@zakkster/lite-logn` Scapegoat, a sorted array on read
   cells, and a native `Set` on StratifiedBitset only. `LogLogN.js` is unchanged; `files[]` is
   unchanged and has no `benchmark/` entry.
-- **Tests.** `test/Bench.test.mjs` (114 tests), `test/BenchMemory.test.js` (35) and
-  `test/BenchWitness.test.js` (60) run inside `npm test` (DETERMINISTIC tier; per-file counts from
-  this cycle's run logs, no `npm test` total yet). `test/Bench.test.mjs` gates the verbatim
-  pins, the matrix, determinism, space-with-speed (D1 bytes === construct().byteLength === D3
-  peakBackingBytes), the D6 allocation verdict on five spawned one-cell `--expose-gc` children,
-  retention churn, the report fixture rows, the CLI refusals and the main guards.
+- **Churn key distributions (repo-only).** `Subjects.makeChurn(name, opts, distribution)` takes a
+  third POSITIONAL argument, `'uniform'` | `'clustered'` | `'stride'`; undefined is uniform, the
+  same draw as before byte for byte; any other value throws; there is no opts key. Only the A6
+  retention gate passes it, so D2 / D6 / D8 keep their 2-argument calls and draw uniform.
+- **Bench reach gate (repo-only).** Two tests in `test/Bench.test.mjs` gate that `bench` and
+  `bench:report` are reachable from neither `npm test` nor `npm run verify` (plan C-57). The checker
+  follows `npm run`, `npm run-script`, `node --run` and `pre` / `post` hooks, and fails closed: an
+  `npm` token it cannot resolve to a script key is an offender. Declared residual (not seen): a
+  bench started with neither the path literal nor an `npm` token or `--run` flag, e.g.
+  `(cd benchmark && node Bench.mjs)`, a shell script or another package runner.
+- **Tests.** `test/Bench.test.mjs` (126 tests), `test/BenchMemory.test.js` (35) and
+  `test/BenchWitness.test.js` (60) run inside `npm test` (DETERMINISTIC tier). `npm test` MEASURED
+  on commit 8e2c512 (2026-12-09, Node v26.8.2): tests 1533, pass 1532, fail 0, cancelled 0,
+  skipped 1 (116 tests in `test/Bench.test.mjs` then). With the A6 rows (116 -> 126) the total is
+  EXPECTED 1543 tests, 1542 pass, 0 fail, 1 skipped (derived, not yet run). `test/Bench.test.mjs`
+  gates the verbatim pins, the matrix, determinism, space-with-speed (D1 bytes ===
+  construct().byteLength === D3 peakBackingBytes), the D6 allocation verdict on five spawned
+  one-cell `--expose-gc` children, retention churn over the three churn key distributions (plan
+  C-56), the A8 static reach gate above, the report fixture rows, the CLI refusals and the main
+  guards.
 - **Tiers.** Every timing figure the suite prints is REPORTED: this package has no CI for it and
   nothing timed gates anything. The D6 allocation verdict is defined for a process that ran exactly
   one cell, which is what `npm run bench` spawns; see LEDGER #69 for why (the `_u` key guard of

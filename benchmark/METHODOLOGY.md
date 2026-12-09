@@ -61,7 +61,9 @@ cannot leak into the next.
   subject lane, the same lane under forced GC, a bootstrap confidence band of the
   median, and a Mann-Whitney verdict against each foil.
 - D2 Amortized cost over a long delete-then-add trace at peak n: cumulative ns/op
-  at the trace checkpoints, and drift = last / first.
+  at the trace checkpoints, and drift = last / first. The churn lanes of D2, D6 and D8 draw
+  uniform keys; `Subjects.makeChurn` also builds a `clustered` and a `stride` key layout, which
+  only the retention gate (A6 in `test/Bench.test.mjs`) runs, so no reported figure depends on them.
 - D3 Memory footprint and stability (see "The D3 memory kernel"). The co-headline
   of this package.
 - D4 Cache behaviour, a PROXY: no hardware counter is read. Per working-set point:

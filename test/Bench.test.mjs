@@ -1114,46 +1114,279 @@ for (const m of MEMBERS5) {
 }
 
 // ---------------------------------------------------------------- A6: retention churn
-// per member and per supported universe of the sweep x 3 key distributions (own seeds): fill + 4096 delete-then-add
+// per member and per universe of the sweep x 3 key distributions (uniform / clustered / stride, one literal seed): fill + 4096 delete-then-add
 // cycles leave size === n and byteLength === the byteLength right after the fill; a drain leaves size 0.
+// Burst 8 U1..U5 (plan C-56, AD-27 (1), AD-30; spec u2-planner-delta.md ASSERTIONS): every expected value below is a
+// literal or a formula stated here, none is read back from the generator (LEDGER Law 2).
 const CHURN_N = 1024;
+const CHURN_SEED = 0x1badb002;
+const CHURN_DISTS = ['uniform', 'clustered', 'stride'];
+const CHURN_SWEEP = [2 ** 16, 2 ** 20, 2 ** 24, 2 ** 28, 2 ** 30];
+// U2: literal stride chunk counts per universe (hand-written, not floor(U / 65536))
+const STRIDE_CHUNKS = { 65536: 1, 1048576: 16, 16777216: 256, 268435456: 1024, 1073741824: 1024 };
 function retentionCheck(obj, op, n, cycles) {
     const before = obj.byteLength;
     for (let i = 0; i < cycles; i++) op();
     return { sizeOk: obj.size === n, bytesOk: obj.byteLength === before, before, after: obj.byteLength };
 }
+const churnOpts = (u, seed) => ({ seed: seed === undefined ? CHURN_SEED : seed, universe: u, n: CHURN_N });
+// U2 predicates, computed from the returned arrays only
+function isClusteredShape(keys, spare, u) {
+    for (let i = 0; i < keys.length; i++) if (keys[i] !== keys[0] + i) return false;
+    for (let j = 0; j < spare.length; j++) if (spare[j] !== keys[0] + keys.length + j) return false;
+    return keys[0] + 2 * keys.length <= u;
+}
+function isStrideShape(keys, spare, chunks) {
+    const seq = (i) => (i % chunks) * 65536 + Math.floor(i / chunks);
+    for (let i = 0; i < keys.length; i++) if (keys[i] !== seq(i)) return false;
+    for (let j = 0; j < spare.length; j++) if (spare[j] !== seq(j + keys.length)) return false;
+    return true;
+}
+const churnHash = (ch) => createHash('sha256')
+    .update(new Uint8Array(ch.keys.buffer, ch.keys.byteOffset, ch.keys.byteLength))
+    .update(new Uint8Array(ch.spare.buffer, ch.spare.byteOffset, ch.spare.byteLength)).digest('hex');
+const sameU32 = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+
 for (const m of MEMBERS5) {
-    test('A6 ' + m + ': 4096 delete-then-add cycles keep size === n and byteLength, over the universe sweep x 3 seeds; drain leaves 0', () => {
+    test('A6 U1 ' + m + ': 4096 delete-then-add cycles keep size === n and byteLength over 5 universes x 3 distributions; drain leaves 0', () => {
         let runs = 0;
-        for (const u of UNIVERSE_SWEEP) {
-            if (MATRIX.supportsUniverse(m, u, CHURN_N) !== true) continue;
-            for (const seed of [0x1badb002, 0xdeadbeef, 0x00c0ffee]) {
-                const ch = makeChurn(m, { seed, universe: u, n: CHURN_N });
-                assert.equal(ch.obj.size, CHURN_N, 'size after the fill');
+        for (const u of CHURN_SWEEP) {
+            let first = null;
+            for (const d of CHURN_DISTS) {
+                const tag = m + ' U=' + u + ' ' + d;
+                const ch = makeChurn(m, churnOpts(u), d);
+                assert.equal(ch.obj.size, CHURN_N, tag + ' size after the fill');
                 const r = retentionCheck(ch.obj, ch.op, CHURN_N, 4096);
-                assert.equal(r.sizeOk, true, m + ' U=' + u + ' size');
-                assert.equal(r.bytesOk, true, m + ' U=' + u + ' bytes ' + r.before + ' -> ' + r.after);
-                assert.equal(ch.sink(), 4096, 'every delete found its key');
+                assert.equal(r.sizeOk, true, tag + ' size');
+                assert.equal(r.bytesOk, true, tag + ' bytes ' + r.before + ' -> ' + r.after);
+                assert.equal(ch.sink(), 4096, tag + ' every delete found its key');
                 let drained = 0;
                 for (let k = ch.obj.min(); k !== undefined; k = ch.obj.min()) { ch.obj.delete(k); drained++; }
-                assert.equal(drained, CHURN_N);
-                assert.equal(ch.obj.size, 0);
+                assert.equal(drained, CHURN_N, tag + ' drain count');
+                assert.equal(ch.obj.size, 0, tag + ' size after the drain');
+                if (first === null) first = ch;
+                else {
+                    assert.equal(ch.bytes, first.bytes, tag + ' bytes equal across the distributions');
+                    assert.deepEqual(ch.ctor.args, first.ctor.args, tag + ' ctor.args equal across the distributions');
+                }
                 runs++;
             }
         }
-        // X14 pins every UNIVERSE_SWEEP point as buildable for every member at n 4096 (n 1024 is smaller): runs === 3 seeds x all sweep points
-        assert.equal(runs, 3 * UNIVERSE_SWEEP.length);
+        // a literal, not a function of the sweep length: an unsupported point must FAIL above, never shrink this count (BA-33)
+        assert.equal(runs, 15);
     });
 }
-test('A6 control: a wrapper whose backing array grows fails the same check; RoaringSet pools (0, 1) throw RangeError on a sparse fill', () => {
+test('A6 U1 control: a wrapper whose backing array grows fails the same check; RoaringSet pools (0, 1) throw RangeError on three sparse fills', () => {
+    assert.deepEqual([...UNIVERSE_SWEEP], CHURN_SWEEP, 'the literal sweep equals UNIVERSE_SWEEP');
     let grow = 0;
     const fake = { size: 5, get byteLength() { return 1000 + grow; } };
     const r = retentionCheck(fake, () => { grow += 8; }, 5, 4096);
     assert.equal(r.bytesOk, false);
     assert.equal(r.sizeOk, true);
-    const small = new RoaringSet(2 ** 20, 0, 1);
-    const keys = seedKeys(2 ** 20, 2048, SEED);
-    assert.throws(() => { for (const k of keys) small.add(k); }, RangeError);
+    const fill = (keys) => () => { const small = new RoaringSet(2 ** 20, 0, 1); for (const k of keys) small.add(k); };
+    assert.throws(fill(seedKeys(2 ** 20, 2048, SEED)), RangeError, 'seedKeys fill');
+    const run = new Uint32Array(1024);
+    for (let i = 0; i < 1024; i++) run[i] = 65024 + i; // 65024..66047 straddles the chunk border at 65536
+    assert.throws(fill(run), RangeError, 'consecutive run over a chunk border');
+    const stride = new Uint32Array(1024);
+    for (let i = 0; i < 1024; i++) stride[i] = (i % 16) * 65536 + (i >>> 4); // 16 chunks x 64 keys
+    assert.throws(fill(stride), RangeError, 'stride layout');
+});
+
+test('A6 U2 clustered: keys[i] === keys[0] + i, spare[j] === keys[0] + 1024 + j, keys[0] + 2048 <= U; seeded base; tight-U range', () => {
+    for (const u of CHURN_SWEEP) {
+        const ch = makeChurn('StratifiedBitset', churnOpts(u), 'clustered');
+        const tag = 'clustered U=' + u;
+        assert.equal(ch.keys.length, 1024, tag);
+        assert.equal(ch.spare.length, 1024, tag);
+        for (let i = 0; i < 1024; i++) assert.equal(ch.keys[i], ch.keys[0] + i, tag + ' keys[' + i + ']');
+        for (let j = 0; j < 1024; j++) assert.equal(ch.spare[j], ch.keys[0] + 1024 + j, tag + ' spare[' + j + ']');
+        assert.ok(ch.keys[0] + 2048 <= u, tag + ' block fits the universe');
+    }
+    // AD-30 CORRECTION: W = n + spare.length, base in [0, U - W]: at U === W the base is 0, at U === W + 1 it is 0 or 1
+    for (let s = 1; s <= 64; s++) {
+        const t0 = makeChurn('StratifiedBitset', { seed: s, universe: 2048, n: 1024 }, 'clustered');
+        assert.equal(t0.spare.length, 1024, 'tight U=2048 seed ' + s + ' spare.length');
+        assert.equal(t0.keys[0], 0, 'tight U=2048 seed ' + s + ': W === U -> base 0');
+        const t1 = makeChurn('StratifiedBitset', { seed: s, universe: 2049, n: 1024 }, 'clustered');
+        assert.ok(t1.keys[0] + 2048 <= 2049, 'tight U=2049 seed ' + s + ': base ' + t1.keys[0]);
+    }
+    const a = makeChurn('StratifiedBitset', churnOpts(2 ** 30, 0x1badb002), 'clustered');
+    const b = makeChurn('StratifiedBitset', churnOpts(2 ** 30, 0xdeadbeef), 'clustered');
+    assert.notEqual(a.keys[0], b.keys[0], 'the clustered base is seeded (U 2^30)');
+});
+test('A6 U2 stride: keys[i] === (i % chunks) * 65536 + floor(i / chunks) with literal chunk counts; spare the same at i + 1024; seed ignored', () => {
+    for (const u of CHURN_SWEEP) {
+        const chunks = STRIDE_CHUNKS[u];
+        assert.ok(chunks >= 1, 'literal table covers U=' + u);
+        const a = makeChurn('StratifiedBitset', churnOpts(u, 0x1badb002), 'stride');
+        const b = makeChurn('StratifiedBitset', churnOpts(u, 0xdeadbeef), 'stride');
+        const tag = 'stride U=' + u + ' chunks=' + chunks;
+        assert.equal(a.keys.length, 1024, tag);
+        assert.equal(a.spare.length, 1024, tag);
+        for (let i = 0; i < 1024; i++) {
+            assert.equal(a.keys[i], (i % chunks) * 65536 + Math.floor(i / chunks), tag + ' keys[' + i + ']');
+            const s = i + 1024;
+            assert.equal(a.spare[i], (s % chunks) * 65536 + Math.floor(s / chunks), tag + ' spare[' + i + ']');
+        }
+        assert.equal(sameU32(a.keys, b.keys), true, tag + ' keys equal for two seeds');
+        assert.equal(sameU32(a.spare, b.spare), true, tag + ' spare equal for two seeds');
+    }
+});
+test('A6 U2 ops: after 4096 ops keys / spare equal their snapshots and min() / max() the snapshot min / max; after 1024 ops keys equal the spare snapshot', () => {
+    for (const d of CHURN_DISTS) {
+        for (const u of CHURN_SWEEP) {
+            const tag = d + ' U=' + u;
+            const ch = makeChurn('StratifiedBitset', churnOpts(u), d);
+            const k0 = ch.keys.slice(), s0 = ch.spare.slice();
+            let lo = k0[0], hi = k0[0];
+            for (const v of k0) { if (v < lo) lo = v; if (v > hi) hi = v; }
+            for (let i = 0; i < 1024; i++) ch.op();
+            assert.equal(sameU32(ch.keys, s0), true, tag + ' after 1024 ops keys === the spare snapshot');
+            for (let i = 0; i < 3072; i++) ch.op();
+            assert.equal(sameU32(ch.keys, k0), true, tag + ' keys after 4096 ops');
+            assert.equal(sameU32(ch.spare, s0), true, tag + ' spare after 4096 ops');
+            assert.equal(ch.obj.min(), lo, tag + ' min()');
+            assert.equal(ch.obj.max(), hi, tag + ' max()');
+        }
+    }
+});
+test('A6 U2 control: the predicates are true / false on hand-built arrays; uniform is neither shape; clustered is not stride; stride is not clustered above 2^16', () => {
+    const ck = new Uint32Array(1024), cs = new Uint32Array(1024);
+    for (let i = 0; i < 1024; i++) { ck[i] = 5000 + i; cs[i] = 5000 + 1024 + i; }
+    assert.equal(isClusteredShape(ck, cs, 65536), true);
+    const ck2 = ck.slice(); ck2[7] += 1;
+    assert.equal(isClusteredShape(ck2, cs, 65536), false);
+    assert.equal(sameU32(ck, ck2), false, 'sameU32 sees one differing key');
+    assert.equal(sameU32(ck, ck.subarray(0, 1023)), false, 'sameU32 sees a length difference');
+    assert.equal(sameU32(ck, ck.slice()), true, 'sameU32 on equal arrays');
+    assert.equal(isClusteredShape(ck, cs, 5000 + 2047), false, 'a block that does not fit U');
+    const sk = new Uint32Array(1024), ss = new Uint32Array(1024);
+    for (let i = 0; i < 1024; i++) { sk[i] = (i % 4) * 65536 + Math.floor(i / 4); ss[i] = ((i + 1024) % 4) * 65536 + Math.floor((i + 1024) / 4); }
+    assert.equal(isStrideShape(sk, ss, 4), true);
+    assert.equal(isStrideShape(sk, ss, 8), false);
+    const ss2 = ss.slice(); ss2[0] += 1;
+    assert.equal(isStrideShape(sk, ss2, 4), false);
+    for (const u of CHURN_SWEEP) {
+        const chunks = STRIDE_CHUNKS[u];
+        const un = makeChurn('StratifiedBitset', churnOpts(u), 'uniform');
+        assert.equal(isClusteredShape(un.keys, un.spare, u), false, 'uniform is not clustered, U=' + u);
+        assert.equal(isStrideShape(un.keys, un.spare, chunks), false, 'uniform is not stride, U=' + u);
+        const cl = makeChurn('StratifiedBitset', churnOpts(u), 'clustered');
+        assert.equal(isStrideShape(cl.keys, cl.spare, chunks), false, 'clustered is not stride, U=' + u);
+        const st = makeChurn('StratifiedBitset', churnOpts(u), 'stride');
+        // at U 2^16 the stride layout is one chunk, which also IS a consecutive run
+        assert.equal(isClusteredShape(st.keys, st.spare, u), u === 65536, 'stride vs the clustered predicate, U=' + u);
+    }
+});
+
+const GOLD_UNIFORM = {
+    65536: 'a36c38ff55f79fe8996fc50b3c5e73b7d098099ff5c38daa8874420d0762f3bf',
+    16777216: '79ad485e4960b50db01891288f0d06184f6cb3919d9904e11bd3749235d339ef',
+    1073741824: 'd7ec683e770eb316d57d9eb422383794aea7c4f458d37ba004715998762441eb',
+};
+const GOLD_NAMES = [...MEMBERS5, 'Scapegoat'];
+// frozen literals: sha256(keys bytes + spare bytes) of the 2-argument draw of the pre-axis build 90e27ef (Subjects 828904daa9ea0319)
+test('A6 U3 default draw: makeChurn(name, o), (name, o, undefined) and (name, o, "uniform") hash to the frozen literal at 3 points x 6 names', () => {
+    for (const ustr of Object.keys(GOLD_UNIFORM)) {
+        const u = Number(ustr);
+        for (const name of GOLD_NAMES) {
+            const o = churnOpts(u);
+            const tag = name + ' U=' + u;
+            assert.equal(churnHash(makeChurn(name, o)), GOLD_UNIFORM[ustr], tag + ' 2 arguments');
+            assert.equal(churnHash(makeChurn(name, o, undefined)), GOLD_UNIFORM[ustr], tag + ' undefined');
+            assert.equal(churnHash(makeChurn(name, o, 'uniform')), GOLD_UNIFORM[ustr], tag + ' uniform');
+        }
+    }
+});
+test('A6 U3 control: the clustered and the stride draw each differ from the frozen literal', () => {
+    for (const ustr of Object.keys(GOLD_UNIFORM)) {
+        const u = Number(ustr);
+        for (const name of GOLD_NAMES) {
+            for (const d of ['clustered', 'stride']) {
+                assert.notEqual(churnHash(makeChurn(name, churnOpts(u), d)), GOLD_UNIFORM[ustr], name + ' U=' + u + ' ' + d);
+            }
+        }
+    }
+});
+
+test('A6 U4 door: an unknown distribution throws the exact message, also with opts null; an opts key distribution is "unknown option" on four makers; the stride cap throws', () => {
+    for (const v of ['zipf', 'Uniform', '', null, 0]) {
+        const want = '[bench] makeChurn: unknown distribution: ' + String(v) + '; valid values: uniform, clustered, stride';
+        const isWant = (e) => e instanceof Error && e.message === want;
+        assert.throws(() => makeChurn('StratifiedBitset', churnOpts(65536), v), isWant, 'value ' + String(v));
+        assert.throws(() => makeChurn('StratifiedBitset', null, v), isWant, 'value ' + String(v) + ' with opts null');
+    }
+    const o = { ...churnOpts(65536), distribution: 'stride' };
+    assert.throws(() => makeSubject('StratifiedBitset', o), /unknown option: distribution/, 'makeSubject');
+    assert.throws(() => makeBaseline('Scapegoat', o), /unknown option: distribution/, 'makeBaseline');
+    assert.throws(() => makeCounterFoil('StratifiedBitset', o), /unknown option: distribution/, 'makeCounterFoil');
+    assert.throws(() => makeChurn('StratifiedBitset', o), /unknown option: distribution/, 'makeChurn');
+    assert.throws(() => makeChurn('StratifiedBitset', { seed: CHURN_SEED, universe: 200000, n: 199000 }, 'stride'),
+        (e) => e instanceof Error && e.message.startsWith('[bench] makeChurn: stride holds at most'), 'stride cap');
+});
+test('A6 U4 control: the three valid values and undefined do not throw', () => {
+    for (const v of [undefined, 'uniform', 'clustered', 'stride']) {
+        assert.doesNotThrow(() => makeChurn('StratifiedBitset', churnOpts(65536), v), 'value ' + String(v));
+    }
+});
+
+// U5: Dimensions.mjs holds exactly three makeChurn( call sites and no quoted distribution name.
+// Comment lines: a line whose trimmed text starts with "//", "/*" or "*" is blanked; a trailing comment on a code line
+// is NOT stripped (fail closed). Scanner rule: from each `makeChurn(` find the matching `)` counting only "(" and ")"
+// (no string awareness); the argument text is whitespace-collapsed. Offenders: an unbalanced call, a call whose
+// argument text is not in the allowed list, a repeat of an allowed call, an allowed call that is missing.
+// Any other mention of the identifier on a code line (an alias, makeChurn.call(, makeChurn?.() counts; more than one
+// (the import list) is an offender. A call on a line that starts with /* or * is not seen.
+const CHURN_CALLS = ['name, point', 'member, { ...point, n }', 'member, point'];
+function churnCallOffenders(text) {
+    const code = text.split('\n').map((l) => { const t = l.trim(); return t.startsWith('//') || t.startsWith('/*') || t.startsWith('*') ? '' : l; }).join('\n');
+    const re = /\bmakeChurn\s*\(/g;
+    const out = [], seen = new Set();
+    let mt;
+    while ((mt = re.exec(code)) !== null) {
+        let depth = 1, p = re.lastIndex;
+        for (; p < code.length && depth > 0; p++) { if (code[p] === '(') depth++; else if (code[p] === ')') depth--; }
+        if (depth > 0) { out.push('unbalanced call at ' + mt.index); continue; }
+        const args = code.slice(re.lastIndex, p - 1).replace(/\s+/g, ' ').trim();
+        if (!CHURN_CALLS.includes(args)) out.push('call not allowed: ' + args);
+        else if (seen.has(args)) out.push('repeated call: ' + args);
+        else seen.add(args);
+    }
+    for (const c of CHURN_CALLS) if (!seen.has(c)) out.push('missing call: ' + c);
+    const bare = (code.match(/\bmakeChurn\b(?!\s*\()/g) || []).length;
+    if (bare > 1) out.push('makeChurn named outside a direct call ' + bare + ' times (at most 1: the import list)');
+    return out;
+}
+function churnQuotedOffenders(text) {
+    const out = [];
+    for (const w of ['clustered', 'stride']) for (const q of ["'", '"', '`']) if (text.includes(q + w + q)) out.push('quoted ' + q + w + q);
+    return out;
+}
+const GOOD_CALLS = 'const a = makeChurn(name, point);\nconst b = makeChurn(member, { ...point, n });\nconst c = makeChurn(\n    member, point);\n';
+test('A6 U5 static: Dimensions.mjs holds exactly the three allowed makeChurn( calls and no quoted clustered / stride', () => {
+    const text = readFileSync(new URL('../benchmark/Dimensions.mjs', import.meta.url), 'utf8');
+    assert.deepEqual(churnCallOffenders(text), [], 'makeChurn( call sites');
+    assert.deepEqual(churnQuotedOffenders(text), [], 'quoted distribution names');
+});
+test('A6 U5 control: the checker names exactly one offender for each bad hand-built text and none for the good one', () => {
+    assert.deepEqual(churnCallOffenders(GOOD_CALLS), [], 'three good calls');
+    assert.deepEqual(churnQuotedOffenders(GOOD_CALLS), [], 'three good calls, quoted');
+    assert.deepEqual(churnCallOffenders(GOOD_CALLS + "makeChurn(member, point, 'stride');\n"), ["call not allowed: member, point, 'stride'"], '3-argument call');
+    assert.deepEqual(churnCallOffenders(GOOD_CALLS + 'makeChurn(member, point);\n'), ['repeated call: member, point'], '4th two-argument call');
+    assert.equal(churnCallOffenders(GOOD_CALLS + 'makeChurn(member, point\n').length, 1, 'unbalanced parens');
+    assert.ok(churnCallOffenders(GOOD_CALLS + 'makeChurn(member, point\n')[0].startsWith('unbalanced call at '), 'unbalanced kind');
+    assert.equal(churnCallOffenders(GOOD_CALLS + '// makeChurn(a, b, c)\n * makeChurn(a, b, c)\n').length, 0, 'comment lines are skipped');
+    assert.deepEqual(churnQuotedOffenders('const d = "clustered";\n'), ['quoted "clustered"'], 'double-quoted form');
+    assert.equal(churnQuotedOffenders("x = 'stride';").length, 1, 'single-quoted form');
+    assert.equal(churnQuotedOffenders('x = `stride`;').length, 1, 'backtick form');
+    assert.deepEqual(churnCallOffenders('const a = makeChurn(name, point);\n'),
+        ['missing call: member, { ...point, n }', 'missing call: member, point'], 'two allowed calls missing');
+    assert.equal(churnCallOffenders('import { makeChurn } from "./Subjects.mjs";\n' + GOOD_CALLS).length, 0, 'the import list is the one allowed mention');
+    assert.deepEqual(churnCallOffenders('import { makeChurn } from "./Subjects.mjs";\n' + GOOD_CALLS + 'const f = makeChurn;\n'),
+        ['makeChurn named outside a direct call 2 times (at most 1: the import list)'], 'an alias is an offender');
+    assert.deepEqual(churnCallOffenders('import { makeChurn } from "./Subjects.mjs";\n' + GOOD_CALLS + 'makeChurn.call(null, member, point, d);\n'),
+        ['makeChurn named outside a direct call 2 times (at most 1: the import list)'], 'makeChurn.call( is an offender');
 });
 
 // ---------------------------------------------------------------- source pins (mutants 19, 30)

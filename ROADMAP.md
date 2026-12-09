@@ -151,6 +151,7 @@ LiteLogLogN/
     types/loglogn.test-d.ts  # + types/tsconfig.json
   benchmark/           # ADOPTED lite-o1 Bench v2 (repo-only), memory kernel added; see section 5
     Harness.mjs Template.mjs METHODOLOGY.md Dimensions.mjs Matrix.mjs Bench.mjs Report.mjs
+    Memory.mjs Subjects.mjs Witness.mjs   # as built: only Harness.mjs + Template.mjs are verbatim copies
   .gitignore           # ignore benchmark/results.json + benchmark/report.html
 ```
 
@@ -306,7 +307,8 @@ with a **`Template.mjs` and a `METHODOLOGY.md` written expressly for the sibling
 copy.** lite-loglogn **ADOPTS** it: port the harness, the child-process-per-cell
 orchestrator, the honesty header (seed/node/arch/universe/date), the vacuity gate (it
 emits the string `"n/a"`, never numeric 0), the `traceHash` determinism check, and the
-hand-rolled zero-dep inline-SVG HTML report renderer **verbatim.** Then add ONLY the
+hand-rolled zero-dep inline-SVG HTML report renderer **verbatim** (as built: only
+Harness.mjs and Template.mjs are verbatim; see the status line below). Then add ONLY the
 three things that are genuinely O(log log U)-specific:
 
 1. the **U-sweep double-log FIT** (both axes, section 5.2) into dimension 1, plus the
@@ -883,15 +885,16 @@ version_target: repo-only (no version bump; LogLogN.js byte-identical)
 status: done (2026-12-09; repo-only. Landed: framework + matrix, memory kernel, witness kernel,
         dimensions / runner / report in 74f9fd1, ff7c1eb, 8bc1eed, 36d7ea9; the test extension in
         5873f9a; docs in f65fbe0; A8, the fail-closed bench reach checker, in 17172a2; the makeChurn
-        key-distribution axis in 8e2c512. The A6 rows over the three distributions and the closing
-        docs land with the next commit(s). `npm test` MEASURED on 8e2c512 (2026-12-09, Node
-        v26.8.2): tests 1533, pass 1532, fail 0, cancelled 0, skipped 1; `npm pack --dry-run` 7
-        entries, 0 under benchmark/. With the A6 rows (test/Bench.test.mjs 116 -> 126 tests) the
-        total is EXPECTED to be 1543 tests, 1542 pass, 0 fail, 1 skipped (1533 + 10; derived, not
-        yet run). qa's two formerly UNGATED rows, A6 (the distribution clause) and A8 (the static
-        half), are gated and re-read as PASS on 2026-12-09; qa noted one clause still reached by no
-        test: the "no new export" rule of the makeChurn axis (qa F-3). The REPORTED bench run was
-        taken (4 runs, 2026-12-08); no bench number is published in a doc. LogLogN.js byte-identical
+        key-distribution axis in 8e2c512; the A6 rows over the three distributions and the closing
+        docs in 522d690 and 2d0df59. `npm test` MEASURED on 2d0df59 (2026-12-09, Node v26.8.2):
+        tests 1543, pass 1542, fail 0, cancelled 0, skipped 1; `npm pack --dry-run` 7 entries, 0
+        under benchmark/. With the export pin (test/Bench.test.mjs 126 -> 128 tests) the total is
+        EXPECTED to be 1545 tests, 1544 pass, 0 fail, 1 skipped (1543 + 2; derived, not yet run).
+        qa's two formerly UNGATED rows, A6 (the distribution clause) and A8 (the static
+        half), are gated and re-read as PASS on 2026-12-09; qa's third finding, the "no new export"
+        rule of the makeChurn axis (qa F-3), is now pinned by the `A6 U6` rows (BA-49). The REPORTED
+        bench run was taken (4 runs, 2026-12-08); no bench number is published in a doc. LogLogN.js
+        byte-identical
         throughout (sha256/16 8b8072bd901d29e9), `files[]` unchanged. The plan text below is the
         ORIGINAL brief: as built, only Harness.mjs and Template.mjs are byte-identical copies
         (CHANGELOG [Unreleased] says the same). Engine follow-up still queued: "Box-free bound
@@ -911,7 +914,8 @@ gate_note: this is a COPY-AND-WIRE-PLUS-ONE-KERNEL session, a SETTLED decision -
 PURPOSE
   The eight-dimension benchmark suite is COMPLETE (user, 2026-09-16) and must NOT be
   reinvented. lite-o1 shipped it as Bench v2 with a `Template.mjs` + `METHODOLOGY.md` written
-  expressly for the siblings to copy. This session ADOPTS it: port the framework verbatim, then
+  expressly for the siblings to copy. This session ADOPTS it: port the framework (as built: only Harness.mjs and
+  Template.mjs verbatim), then
   add ONLY the three O(log log U)-specific pieces. There is no "design the suite" work and no
   reuse-vs-fork call to make -- that is settled.
 
@@ -948,7 +952,8 @@ NON-GOALS
   change. Do not rebuild what Bench v2 already provides -- port it and add the three pieces only.
 
 DONE WHEN
-  Bench v2 ported verbatim (+ Template.mjs + METHODOLOGY.md); the double-log fit, the crossover
+  Bench v2 ported (+ Template.mjs + METHODOLOGY.md; as built only Harness.mjs and
+  Template.mjs are verbatim); the double-log fit, the crossover
   foil, and the memory co-headline kernel added; every member wired; Bench.test green; nothing
   new shipped in the pack
 ```

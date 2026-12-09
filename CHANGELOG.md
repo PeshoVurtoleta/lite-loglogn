@@ -31,16 +31,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `npm` token it cannot resolve to a script key is an offender. Declared residual (not seen): a
   bench started with neither the path literal nor an `npm` token or `--run` flag, e.g.
   `(cd benchmark && node Bench.mjs)`, a shell script or another package runner.
-- **Tests.** `test/Bench.test.mjs` (126 tests), `test/BenchMemory.test.js` (35) and
+- **Tests.** `test/Bench.test.mjs` (128 tests), `test/BenchMemory.test.js` (35) and
   `test/BenchWitness.test.js` (60) run inside `npm test` (DETERMINISTIC tier). `npm test` MEASURED
-  on commit 8e2c512 (2026-12-09, Node v26.8.2): tests 1533, pass 1532, fail 0, cancelled 0,
-  skipped 1 (116 tests in `test/Bench.test.mjs` then). With the A6 rows (116 -> 126) the total is
-  EXPECTED 1543 tests, 1542 pass, 0 fail, 1 skipped (derived, not yet run). `test/Bench.test.mjs`
+  on commit 2d0df59 (2026-12-09, Node v26.8.2): tests 1543, pass 1542, fail 0, cancelled 0,
+  skipped 1. With the export pin (126 -> 128) the total is EXPECTED 1545 tests, 1544 pass, 0 fail,
+  1 skipped (derived, not yet run). `test/Bench.test.mjs`
   gates the verbatim pins, the matrix, determinism, space-with-speed (D1 bytes ===
   construct().byteLength === D3 peakBackingBytes), the D6 allocation verdict on five spawned
   one-cell `--expose-gc` children, retention churn over the three churn key distributions (plan
-  C-56), the A8 static reach gate above, the report fixture rows, the CLI refusals and the main
-  guards.
+  C-56), the export set of benchmark/Subjects.mjs (plan C-56), the A8 static reach gate above,
+  the report fixture rows, the CLI refusals and the main guards.
 - **Tiers.** Every timing figure the suite prints is REPORTED: this package has no CI for it and
   nothing timed gates anything. The D6 allocation verdict is defined for a process that ran exactly
   one cell, which is what `npm run bench` spawns; see LEDGER #69 for why (the `_u` key guard of

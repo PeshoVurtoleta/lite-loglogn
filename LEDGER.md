@@ -9,7 +9,7 @@ cleared.*
 Numbering note: entries are numbered once, in section order (A #1-#16, B #17-#29, C #30-#39, D
 #40-#46, #54); #55 is at the end of section A; #47-#51 are the 2026-11-06 pre-release audit (end of
 section B); #52 and #53 are in section C (after #39). #56 and #57 are at the end of section B (after #51); #58 is at the end of
-section C (after #53). #59 is at the end of section A (after #55); #60 at the end of section B (after #57); #61 and #62 at the end of section C (after #58). #65 and #66 are at the end of section B (after #60, under "Pre-release audit 2026-12-07"); #67 at the end of section C (after #62); #68 at the end of section D (after #54); #69 at the end of section C (after #67). #63 and #64 are the audit fix burst's batch b (both section B, placed after #66). #70 and #71 are at the end of section D (after #68). A new entry takes the next free number (#72 on) and is placed at the end of its
+section C (after #53). #59 is at the end of section A (after #55); #60 at the end of section B (after #57); #61 and #62 at the end of section C (after #58). #65 and #66 are at the end of section B (after #60, under "Pre-release audit 2026-12-07"); #67 at the end of section C (after #62); #68 at the end of section D (after #54); #69 at the end of section C (after #67). #63 and #64 are the audit fix burst's batch b (both section B, placed after #66). #70, #71 and #72 are at the end of section D (after #68). A new entry takes the next free number (#73 on) and is placed at the end of its
 section; existing numbers never move. Commit ids are as on `main` after the maintainer's
 message rewrites (see #42); a pre-rewrite id appears only in #42, as the id that moved
 (a57c46f, f480ab4, 5601706 are not on main). `.handoff/` is gitignored: its paths resolve in
@@ -28,7 +28,7 @@ vEB PLAN A9, vEB PLAN C-19).
 1. **A gate fails open until a control proves it closed.** Every checker row needs a control
    that fails on that row alone; an unknown kind, a NaN, a write undone before the compare, a
    crashed or timed-out mutant is a FAIL, never a pass. An exemption outlives the line it
-   excused unless a must-fail deletes it with that line. *(#22, #23, #24, #25, #26, #28, #49, #60, #61, #63, #64, #70, #71)*
+   excused unless a must-fail deletes it with that line. *(#22, #23, #24, #25, #26, #28, #49, #60, #61, #63, #64, #70, #71, #72)*
 2. **An expected value never comes from the thing it checks.** Not from the code or list under
    test, not from a constant, not from one PRNG stream that also draws the ops. *(#27, #46, #70)*
 3. **Bytes in a hot body are the budget.** A dead exit, an inline `instanceof`, an early reject
@@ -764,3 +764,21 @@ by file sha8). Sources: audit/2026-12-07/TRIAGE.md, opus-5.5_FINDINGS.md, fable-
 - Sources: `.handoff/evidence/bench-adopt-6/qa-table.md` (F-2), `qa-revert.out`,
   `u3-review-r1.md`; `.handoff/bench-adopt/brief-b6-qa.md` :55-57;
   `.handoff/PLAN-bench-adopt.md` AD-27, AD-28.
+
+### #72 -- A fail-closed checker's must-fail rows passed for any reason: a name read as its prefix, and controls that counted offenders *(2026-12-09, Benchmark-ADOPT bursts 7 and 8)*
+- Burst 7, the A8 reach walker, review r1: "B1 :564 / :565 fail-open: an unreadable token treated as
+  resolved (`npm run torture+bench` follows `torture`; rows H1, H1b)". The name capture had no
+  end-of-token check, so a prefix was read as the whole name. Fix: "`(?![^\s;&|()<>])` after the name
+  capture in both walker regexes + 2 rows + comment". Plan AD-29 (2) then pins the rule: "a name the
+  walker cannot read to its end is unresolved; every reach row of the control carries the ONE offender
+  entry it must produce and asserts no `unresolved` entry".
+- Burst 8, the A6 U5 scanner, review r1: the nits taken in the fix included "U5 control rows assert the
+  exact offender" (nits a-c); review r2: "C1-C7b (mutants on the new exact asserts) KILLED, and each
+  survives with its assert weakened back to `.length`" (plan AD-31 records the approved bytes).
+- Rule (Law 1): in a fail-closed checker a must-fail row passes for any reason unless the
+  control names the ONE offender it must produce; an offender count (`.length`) or a bare "it
+  threw" is not that. A name or token capture ends with an end-of-token check, and a control feeds
+  the near-miss (`torture+bench`) that a prefix read would swallow.
+- Sources: `.handoff/evidence/bench-adopt-7/u1-review.md` (r1 B1);
+  `.handoff/evidence/bench-adopt-8/u1-review.md` (r1 nits, r2 C1-C7b);
+  `.handoff/PLAN-bench-adopt.md` AD-29 (2), AD-31.

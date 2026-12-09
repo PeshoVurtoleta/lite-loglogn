@@ -541,11 +541,118 @@ test('A7: VERSION const equals package.json version', () => {
     assert.equal(VERSION, pkg.version, 'LogLogN.js VERSION const !== package.json version');
 });
 
+// ---------------------------------------------------------------- A8: the bench is REPORTED, never part of test / verify
+// Plan A8 + maintainer ruling 2026-12-08 (AD-28, FAIL CLOSED): `npm run bench` / `bench:report` are reachable from neither the test nor the verify script.
+// benchWalk: set walk from `entry`. A reached script is scanned for `npm test` / `npm t` / `npm run <n>` / `npm run-script <n>` / `npm <n>` and
+// `--run <n>` flag (node --run, wherever it stands on the command) tokens; a token that resolves to a string-valued script key is followed, anything else (a flag before the name, a missing name,
+// an unknown name, a name it cannot read to its end) is UNRESOLVED and returned, never skipped. Every reached script also pulls in its `pre<name>` / `post<name>` hooks (a missing
+// hook is simply absent, not a token). DECLARED RESIDUAL: a bench started with neither the path literal nor an `npm` token or `--run` flag is not
+// seen by this text checker -- e.g. `(cd benchmark && node Bench.mjs)`, a shell script, another package runner, `NPM run bench` (another letter case), `$npm_execpath run bench`.
+function benchWalk(scripts, entry) {
+    const seen = new Set();
+    const unresolved = [];
+    const todo = [entry];
+    const take = (from, m, target) => {
+        if (typeof target === 'string' && typeof scripts[target] === 'string') todo.push(target);
+        else unresolved.push(from + ': ' + m[0]);
+    };
+    while (todo.length > 0) {
+        const name = todo.pop();
+        if (seen.has(name) || typeof scripts[name] !== 'string') continue;
+        seen.add(name);
+        todo.push('pre' + name, 'post' + name);
+        for (const m of scripts[name].matchAll(/\bnpm\b(?:\s+(?:run-script|run)(?![A-Za-z0-9:_.-]))?(?:\s+([A-Za-z0-9:_.-]+)(?![^\s;&|()<>]))?/g)) take(name, m, m[1] === 't' ? 'test' : m[1]);
+        for (const m of scripts[name].matchAll(/(?<![A-Za-z0-9_-])--run(?![A-Za-z0-9_-])(?:(?:=|\s+)([A-Za-z0-9:_.-]+)(?![^\s;&|()<>]))?/g)) take(name, m, m[1]);
+    }
+    return { reached: [...seen], unresolved };
+}
+// runsBench: does a command text start the benchmark (by path, or by a script name that is the bench)? A reached script that IS bench / bench:report, or whose text runs the bench, offends.
+const runsBench = (cmd) => /benchmark\/Bench\.mjs|benchmark\/Report\.mjs/.test(cmd) || /\bnpm\s+(?:run-script\s+|run\s+)?bench(?::report)?(?![A-Za-z0-9:_.-])/.test(cmd);
+// offenders: every script reachable from test / verify (pre / post hooks included by the walk) that IS bench / bench:report, or whose text runs the bench, PLUS every
+// unresolved npm token or --run flag of a reached script (named with the script that holds it). [] = clean.
+function benchOffenders(scripts) {
+    const out = [];
+    for (const entry of ['test', 'verify']) {
+        const w = benchWalk(scripts, entry);
+        for (const name of w.reached) {
+            if (name === 'bench' || name === 'bench:report' || runsBench(scripts[name])) out.push(entry + ' -> ' + name);
+        }
+        for (const u of w.unresolved) out.push(entry + ' -> unresolved ' + u);
+    }
+    return out;
+}
+
+test('A8: npm run bench / bench:report are reachable from neither the test nor the verify script', () => {
+    const sc = pkg.scripts;
+    assert.equal(typeof sc.bench, 'string', 'bench script exists');
+    assert.equal(typeof sc['bench:report'], 'string', 'bench:report script exists');
+    assert.deepEqual(benchOffenders(sc), [], 'the benchmark is wired into test / verify (or a reached script holds an unresolved npm token)');
+    const fromVerify = benchWalk(sc, 'verify').reached;
+    for (const want of ['verify', 'test', 'test:types', 'torture', 'test:perf', 'gates:bytecode', 'test:liteutils']) assert.ok(fromVerify.includes(want), 'walk from verify visits ' + want);
+    assert.equal(benchWalk(sc, 'bench').reached.includes('verify'), false, 'bench does not reach verify');
+});
+
+test('A8 control: each scripts object that wires the bench into test / verify is rejected', () => {
+    const good = () => ({
+        test: 'node --test a.test.js', 'test:types': 'node ty.mjs', torture: 'node t.mjs', 'test:perf': 'node p.mjs',
+        'gates:bytecode': 'node g.mjs', 'test:liteutils': 'node l.mjs',
+        bench: 'node benchmark/Bench.mjs', 'bench:report': 'node benchmark/Bench.mjs && node benchmark/Report.mjs',
+        verify: 'npm test && npm run test:types && npm run torture && npm run test:perf && npm run gates:bytecode && npm run test:liteutils',
+    });
+    assert.deepEqual(benchOffenders(good()), [], 'the good shape passes');
+    // the walk from verify reaches exactly the six real tokens + verify (sorted literal)
+    assert.deepEqual(benchWalk(good(), 'verify').reached.sort(), ['gates:bytecode', 'test', 'test:liteutils', 'test:perf', 'test:types', 'torture', 'verify'], 'good shape walk');
+    assert.deepEqual(benchWalk(good(), 'verify').unresolved, [], 'good shape has no unresolved token');
+    // each row: [mutation, the ONE offender entry it must produce] (rule: entry + ' -> ' + a reached script that IS bench / bench:report, or whose text runs the bench)
+    const rows = {
+        'verify + npm run bench': [(s) => { s.verify += ' && npm run bench'; }, 'verify -> bench'],
+        'verify + npm run bench:report': [(s) => { s.verify += ' && npm run bench:report'; }, 'verify -> bench:report'],
+        'test + node benchmark/Bench.mjs': [(s) => { s.test += ' && node benchmark/Bench.mjs'; }, 'test -> test'],
+        'verify -> x -> npm run bench (transitive)': [(s) => { s.verify += ' && npm run x'; s.x = 'npm run bench'; }, 'verify -> x'],
+        'posttest: npm run bench': [(s) => { s.posttest = 'npm run bench'; }, 'test -> posttest'],
+        'verify + node benchmark/Report.mjs': [(s) => { s.verify += ' && node benchmark/Report.mjs'; }, 'verify -> verify'],
+        'pretorture: npm run bench (hook of a reached script)': [(s) => { s.pretorture = 'npm run bench'; }, 'verify -> pretorture'],
+        'verify + npm run bench, bench text without the path literal': [(s) => { s.bench = 'node other.mjs'; s.verify += ' && npm run bench'; }, 'verify -> verify'],
+        'verify -> npm run-script x -> npm run bench': [(s) => { s.verify += ' && npm run-script x'; s.x = 'npm run bench'; }, 'verify -> x'],
+        'verify + node --run bench': [(s) => { s.verify += ' && node --run bench'; }, 'verify -> bench'],
+        'verify + node --expose-gc --run bench': [(s) => { s.verify += ' && node --expose-gc --run bench'; }, 'verify -> bench'],
+        'verify -> node --run x -> npm run bench': [(s) => { s.verify += ' && node --run x'; s.x = 'npm run bench'; }, 'verify -> x'],
+        'verify + node --run bench, bench text without the path literal': [(s) => { s.bench = 'node other.mjs'; s.verify += ' && node --run bench'; }, 'verify -> bench'],
+        'verify + node --run bench:report, bench:report text without the path literal': [(s) => { s['bench:report'] = 'node other.mjs'; s.verify += ' && node --run bench:report'; }, 'verify -> bench:report'],
+    };
+    for (const [row, [mutate, want]] of Object.entries(rows)) {
+        const s = good();
+        mutate(s);
+        const off = benchOffenders(s);
+        assert.ok(off.includes(want), 'row not rejected for its stated reason (' + want + '): ' + row + ' -> ' + JSON.stringify(off));
+        assert.ok(!off.some((o) => o.includes('unresolved')), 'row rejected by an unresolved token, not by reach: ' + row + ' -> ' + JSON.stringify(off));
+    }
+    // fail closed (AD-28): an npm / node --run token that resolves to no script key is an offender that NAMES the token
+    const unresolvedRows = {
+        'verify + npm run -s bench': [' && npm run -s bench', 'npm run -s'],
+        'verify + npm --silent run bench': [' && npm --silent run bench', 'npm --silent'],
+        'verify + npm --prefix x run bench': [' && npm --prefix x run bench', 'npm --prefix'],
+        'verify + npm run nosuch': [' && npm run nosuch', 'npm run nosuch'],
+        'verify + node --run nosuch': [' && node --run nosuch', '--run nosuch'],
+        'verify + npm run torture+x (a name the walker cannot read to its end)': [' && npm run torture+x', 'npm run'],
+        'verify + node --run torture+x (a name the walker cannot read to its end)': [' && node --run torture+x', '--run'],
+        'verify + npm run "bench" (no readable name)': [' && npm run "bench"', 'npm run'],
+        'verify + npm "run" bench (no readable word after npm)': [' && npm "run" bench', 'npm'],
+        'verify + node --run "bench" (no readable name)': [' && node --run "bench"', '--run'],
+    };
+    for (const [row, [append, token]] of Object.entries(unresolvedRows)) {
+        const s = good();
+        s.verify += append;
+        const off = benchOffenders(s);
+        assert.ok(off.some((o) => o.includes(token) && o.includes('verify: ')), 'row not rejected for its unresolved token (' + token + '): ' + row + ' -> ' + JSON.stringify(off));
+    }
+});
+
 // ================================================================ A-B4 SLICE (burst 5)
 // Written FROM THE SPEC (PLAN-bench-adopt.md A2 / A4 / A5 / A6 / A9 / D5, AD-10, AD-23, AD-24, AD-26) and the
 // reviewers' mutant checklists. Expected values come from the inputs chosen here, from spec text, or from
 // hand arithmetic noted in a comment. Rows that DO read a value back from the cell under test are SHAPE rows
-// (type, finiteness, > 0, ordering, internal consistency such as ratio === single.gzip / all.gzip), never a wiring or
+// (type, finiteness, > 0, ordering, internal consistency such as min <= med <= max), never a wiring or
 // arithmetic oracle; the wiring rows compare against values built here (own esbuild bundles, fixtures, argv). No measured timing value is asserted
 // (timing is REPORTED): type, finiteness, > 0 and min <= med <= max only. The allocation verdict
 // (zeroAlloc / maxMajor === 0) is asserted ONLY on spawned one-cell children (AD-26, LEDGER #69).
@@ -553,7 +660,7 @@ test('A7: VERSION const equals package.json version', () => {
 import { spawnSync } from 'node:child_process';
 import {
     mkdtempSync, mkdirSync, copyFileSync, readdirSync, writeFileSync, readFileSync as readF, existsSync,
-    rmSync, symlinkSync, statSync, realpathSync, cpSync,
+    rmSync, symlinkSync, statSync, realpathSync,
 } from 'node:fs';
 import os from 'node:os';
 import { gzipSync } from 'node:zlib';
@@ -650,7 +757,7 @@ test('A2 headerMeta: unknown / inherited / Symbol keys and non-plain bags throw 
 test('A2 spaceCheck: D1 D2 D4 D7 D8 need integer universe >= 1 and bytes > 0; D3 D5 D6 pass; non-object throws', () => {
     const ok = (dim) => ({ dim, member: 'M', universe: 65536, bytes: 1024 });
     for (const dim of ['D1', 'D2', 'D4', 'D7', 'D8']) {
-        assert.equal(DIM.spaceCheck(ok(dim)), true, dim + ' repaired');
+        assert.doesNotThrow(() => assert.equal(DIM.spaceCheck(ok(dim)), true, dim + ' repaired'), dim + ' ok(dim) row');
         for (const b of [undefined, 0, -1, NaN, '1024', Infinity, null]) {
             const e = msgOf(() => DIM.spaceCheck({ ...ok(dim), bytes: b }));
             assert.ok(e instanceof Error, dim + ' bytes ' + String(b));
@@ -661,11 +768,11 @@ test('A2 spaceCheck: D1 D2 D4 D7 D8 need integer universe >= 1 and bytes > 0; D3
             assert.ok(e instanceof Error, dim + ' universe ' + String(u));
             assert.equal(e.message, '[bench] space: ' + dim + '/M universe must be a positive integer; got ' + String(u));
         }
-        assert.equal(DIM.spaceCheck({ ...ok(dim), universe: 1 }), true, 'universe 1 is the smallest integer');
-        assert.equal(DIM.spaceCheck({ ...ok(dim), bytes: 0.5 }), true, 'bytes 0.5 is finite and > 0');
+        assert.doesNotThrow(() => assert.equal(DIM.spaceCheck({ ...ok(dim), universe: 1 }), true, 'universe 1 is the smallest integer'), dim + ' universe 1 row');
+        assert.doesNotThrow(() => assert.equal(DIM.spaceCheck({ ...ok(dim), bytes: 0.5 }), true, 'bytes 0.5 is finite and > 0'), dim + ' bytes 0.5 row');
     }
     for (const dim of ['D3', 'D5', 'D6', 'D9']) {
-        assert.equal(DIM.spaceCheck({ dim, member: 'M' }), true, dim + ' without bytes');
+        assert.doesNotThrow(() => assert.equal(DIM.spaceCheck({ dim, member: 'M' }), true, dim + ' without bytes'), dim + ' without bytes row');
     }
     for (const bad of [null, undefined, 5, 'x']) {
         const e = msgOf(() => DIM.spaceCheck(bad));
@@ -711,6 +818,8 @@ test('A2 options door: non-plain bags throw TypeError; Symbol key is an unknown 
     // allocCurve: readOpts runs first; a Symbol key that slips through would reach the (cheap) gc check instead
     const e = msgOf(() => DIM.allocCurve(() => {}, { [Symbol('q')]: 1 }));
     assert.ok(e instanceof Error && e.message.startsWith('[bench] unknown option: Symbol(q);'));
+    const eD2 = msgOf(() => DIM.D2('vEBTree', { [Symbol('q')]: 1 }));
+    assert.ok(eD2 instanceof Error && eD2.message.startsWith('[bench] unknown option: Symbol(q);'), 'kit dimension D2 Symbol key');
     const cap = 'universe must be a number <= Matrix.TIMED_U_MAX (' + TIMED_U_MAX + '), the bound of a timed lane; got ';
     for (const [f, d] of [[DIM.D1, 'D1'], [DIM.D2, 'D2'], [DIM.D4, 'D4'], [DIM.D7, 'D7'], [DIM.D8, 'D8']]) {
         for (const u of [NaN, TIMED_U_MAX + 1, Infinity]) {
@@ -883,6 +992,7 @@ test('D5: single bundles equal the bundles built HERE per member (esbuild, D5 op
     } finally {
         if (typeof esbuild.stop === 'function') await esbuild.stop();
     }
+    for (const m of [...MEMBERS5, 'all']) assert.ok(isPosInt(own[m].min) && isPosInt(own[m].gzip), m);
     assert.equal(new Set(MEMBERS5.map((m) => own[m].min)).size, 5, 'control: the five single bundles differ in size, so a wrong member shows');
     for (const m of MEMBERS5) {
         const c = await DIM.D5(m, {});
@@ -1314,7 +1424,11 @@ function tree() {
     const root = mkdtempSync(os.tmpdir() + '/bench-ab4-');
     mkdirSync(root + '/benchmark');
     for (const f of readdirSync(ROOT_DIR + 'benchmark')) if (f.endsWith('.mjs')) copyFileSync(ROOT_DIR + 'benchmark/' + f, root + '/benchmark/' + f);
-    cpSync(ROOT_DIR + 'test', root + '/test', { recursive: true, dereference: true });
+    // only what the copied benchmark/*.mjs import from ../test/: Witness.mjs -> ../test/witness.mjs -> ./helpers/tierStream.mjs (no imports);
+    // witness.mjs's other imports are packages or ../LogLogN.js
+    mkdirSync(root + '/test/helpers', { recursive: true });
+    copyFileSync(ROOT_DIR + 'test/witness.mjs', root + '/test/witness.mjs');
+    copyFileSync(ROOT_DIR + 'test/helpers/tierStream.mjs', root + '/test/helpers/tierStream.mjs');
     copyFileSync(ROOT_DIR + 'LogLogN.js', root + '/LogLogN.js');
     copyFileSync(ROOT_DIR + 'package.json', root + '/package.json');
     symlinkSync(ROOT_DIR + 'node_modules', root + '/node_modules');

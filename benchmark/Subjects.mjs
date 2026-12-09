@@ -28,9 +28,9 @@
  *   ring     the queries (Uint32Array, a power-of-two length)
  *   ctor     { name, args }: how obj was constructed (printed by the report)
  *
- * Independent streams (LEDGER #27): keys, queries, trace ops and trace keys are
- * each drawn from their OWN Harness.prng stream, seeded by streamSeed(seed, salt).
- * No two of them share a stream.
+ * Independent streams (LEDGER #27): keys, queries, trace ops, trace keys and the
+ * base of a clustered churn draw are each drawn from their OWN Harness.prng
+ * stream, seeded by streamSeed(seed, salt). No two of them share a stream.
  *
  * Call sites: the member lane, the Scapegoat lane and the SortedArray lane are
  * three separate function literals, so in a one-member child process each
@@ -66,11 +66,15 @@ export const SEED_KEYS_MAX = 2 ** 25;
 /** The most spare keys makeChurn draws beside the n live ones. */
 export const CHURN_SPARE_MAX = 65536;
 
-/** Stream salts: one per independent PRNG stream (ASCII tags: keys, ring, tops, tkey). */
+/** Stream salts: one per independent PRNG stream (ASCII tags: keys, ring, tops, tkey, clus). */
 const SALT_KEYS = 0x6b657973;
 const SALT_RING = 0x72696e67;
 const SALT_TRACE_OPS = 0x746f7073;
 const SALT_TRACE_KEYS = 0x746b6579;
+const SALT_CLUSTER = 0x636c7573;
+
+/** The key distributions of makeChurn (its third, positional argument). Private; the first is the default. */
+const CHURN_DISTRIBUTIONS = ['uniform', 'clustered', 'stride'];
 
 /** seedKeys dedupes with a bitmap up to this universe (2^29 bits = 64 MiB), above it with a hash table. */
 const BITMAP_DEDUPE_MAX_U = 2 ** 29;
@@ -131,6 +135,22 @@ function seedOf(seed) {
         throw new Error('[bench] seed must be a uint32 integer in [0, 2^32-1]; got ' + String(seed));
     }
     return seed;
+}
+
+/**
+ * Cold. The key distribution of makeChurn: undefined -> 'uniform' (the default
+ * draw); one of CHURN_DISTRIBUTIONS, compared by ===, -> itself; any other value
+ * throws (an unknown kind is an error, never a silent uniform draw).
+ * @param {*} v
+ * @returns {'uniform'|'clustered'|'stride'}
+ */
+function churnDistOf(v) {
+    if (v === undefined) return CHURN_DISTRIBUTIONS[0];
+    for (let i = 0; i < CHURN_DISTRIBUTIONS.length; i++) {
+        if (v === CHURN_DISTRIBUTIONS[i]) return CHURN_DISTRIBUTIONS[i];
+    }
+    throw new Error('[bench] makeChurn: unknown distribution: ' + String(v) + '; valid values: ' +
+        CHURN_DISTRIBUTIONS.join(', '));
 }
 
 /**
@@ -689,6 +709,60 @@ export function makeCounterFoil(member, opts) {
 }
 
 /**
+ * Cold. The live keys and the spare keys of makeChurn as [keys, spare]: two fresh
+ * Uint32Array of distinct keys < o.universe, disjoint from each other, with
+ * keys.length === o.n. `spareLen` is the number of spare keys asked for; only
+ * `stride` may return fewer.
+ *
+ *   uniform    seedKeys(universe, n + spareLen, seed), the KEYS stream: the first
+ *              n are live, the rest spare.
+ *   clustered  ONE run of W = n + spareLen consecutive integers from the base
+ *              floor(draw / 2^32 * (universe - W + 1)), in [0, universe - W]; the
+ *              draw is the first of the CLUSTER stream. The first n are live, the
+ *              next spareLen spare. With W === universe the base is 0.
+ *   stride     no draw: the seed is not used. seq(i) = (i % cc) * 65536 +
+ *              floor(i / cc) over cc = min(max(1, floor(universe / 65536)), n)
+ *              chunks of 2^16 keys: one key per chunk first, then round-robin.
+ *              keys = seq[0, n), spare = seq[n, n + spareLen): the next passes
+ *              over the same chunks. cc chunks hold cap = (cc === 1 ? universe :
+ *              cc * 65536) keys: n > cap throws, and spareLen is cut to cap - n.
+ * @param {'uniform'|'clustered'|'stride'} dist from churnDistOf
+ * @param {{seed:number, universe:number, n:number}} o a checked point (checkKeyPoint)
+ * @param {number} spareLen integer in [0, o.universe - o.n]
+ * @returns {[Uint32Array, Uint32Array]} [keys, spare]
+ */
+function churnDraw(dist, o, spareLen) {
+    if (dist === 'clustered') {
+        const width = o.n + spareLen;
+        const draw = prng(streamSeed(o.seed, SALT_CLUSTER))();
+        const base = Math.floor(draw / 4294967296 * (o.universe - width + 1));
+        const keys = new Uint32Array(o.n);
+        const spare = new Uint32Array(spareLen);
+        for (let i = 0; i < o.n; i++) keys[i] = base + i;
+        for (let j = 0; j < spareLen; j++) spare[j] = base + o.n + j;
+        return [keys, spare];
+    }
+    if (dist === 'stride') {
+        const cc = Math.min(Math.max(1, Math.floor(o.universe / 65536)), o.n);
+        const cap = cc === 1 ? o.universe : cc * 65536;
+        if (o.n > cap) {
+            throw new Error('[bench] makeChurn: stride holds at most ' + cap + ' keys at universe ' +
+                String(o.universe) + ' (' + cc + ' chunks of 65536); got n ' + String(o.n));
+        }
+        const cut = Math.min(spareLen, cap - o.n);
+        const keys = new Uint32Array(o.n);
+        const spare = new Uint32Array(cut);
+        for (let i = 0; i < o.n; i++) keys[i] = (i % cc) * 65536 + Math.floor(i / cc);
+        for (let j = 0; j < cut; j++) spare[j] = ((o.n + j) % cc) * 65536 + Math.floor((o.n + j) / cc);
+        return [keys, spare];
+    }
+    const all = seedKeys(o.universe, o.n + spareLen, o.seed);
+    const keys = all.slice(0, o.n);
+    const spare = all.slice(o.n);
+    return [keys, spare];
+}
+
+/**
  * The churn lane (D2 / D6 / D8): the structure filled to its PEAK n, then op() =
  * delete one live key, add one spare key. The live count never exceeds n, so the
  * instance is the same size as makeSubject's at the same (universe, n) and rule R
@@ -697,12 +771,30 @@ export function makeCounterFoil(member, opts) {
  * reads "n/a" on churn cells. `keys` (the live keys) and `spare` are MUTATED by
  * op(). With universe === n there is no spare key and op() re-adds the key it
  * deleted (`spare` is empty).
+ *
+ * `distribution` is the THIRD, POSITIONAL argument (not an opts key: an opts key
+ * `distribution` throws "unknown option"). It picks how the live and the spare
+ * keys are laid out in [0, universe); the instance, its constructor arguments and
+ * `bytes` do not depend on it:
+ *   'uniform'    the default (undefined reads as 'uniform'): n + spare.length
+ *                distinct seeded uniform keys (seedKeys); the first n are live.
+ *   'clustered'  n consecutive integers from a seeded random base; the spare keys
+ *                are the consecutive integers right above them, so the base is in
+ *                [0, universe - n - spare.length].
+ *   'stride'     one key per 2^16 chunk first (i * 65536), then round-robin over
+ *                the same chunks; the spare keys are the next passes of that
+ *                round-robin. stride ignores the seed (validated, never drawn
+ *                from). It throws when n is over what its chunks hold, and
+ *                `spare` is shorter (or empty) when the chunks have less room.
+ * Any other value throws `[bench] makeChurn: unknown distribution` -- never a
+ * silent uniform draw. D2 / D6 / D8 draw uniform: they pass two arguments.
  * @param {string} name one of Matrix.SUBJECTS, or 'Scapegoat'
  * @param {{seed?:number, universe:number, n:number, quick?:boolean, deep?:boolean}} opts
+ * @param {'uniform'|'clustered'|'stride'} [distribution] the key distribution; default 'uniform'
  * @returns {{obj:object, op:() => void, sink:() => number, bytes:number|'n/a', keys:Uint32Array,
  *   spare:Uint32Array, ctor:{name:string, args:number[]}}}
  */
-export function makeChurn(name, opts) {
+export function makeChurn(name, opts, distribution) {
     const isMember = SUBJECTS.includes(name);
     if (!isMember && name !== 'Scapegoat') {
         if (name === 'SortedArray') {
@@ -710,6 +802,7 @@ export function makeChurn(name, opts) {
         }
         throw new Error('[bench] unhandled member: ' + String(name));
     }
+    const dist = churnDistOf(distribution);
     const o = readOpts(opts);
     let args;
     if (isMember) args = ctorArgs(name, o.universe, o.n, o.seed);
@@ -720,10 +813,10 @@ export function makeChurn(name, opts) {
         }
         args = [o.n];
     }
-    const spareLen = Math.min(o.n, o.universe - o.n, SEED_KEYS_MAX - o.n, CHURN_SPARE_MAX);
-    const all = seedKeys(o.universe, o.n + spareLen, o.seed);
-    const keys = all.slice(0, o.n);
-    const spare = all.slice(o.n);
+    const drawn = churnDraw(dist, o, Math.min(o.n, o.universe - o.n, SEED_KEYS_MAX - o.n, CHURN_SPARE_MAX));
+    const keys = drawn[0];
+    const spare = drawn[1];
+    const spareLen = spare.length;
     let obj;
     let lane;
     if (isMember) {

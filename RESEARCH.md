@@ -2060,3 +2060,41 @@ Controls, same lines: A/A 0.990..1.006 (run 4), 0.983..1.009 (run 5), all in ban
 Verdict. Both logs end `RESULT B' NOT FASTER (6/6 conclusive, 0 FASTER; ...)`. Worst lane: pair:mixed, P5 / B5 1.100 (run 4) and 1.080 (run 5). Words are WITHIN or SLOWER on every lane in both runs, never FASTER. The A/B verdict is unaffected (Q2: g 1.191 [1.172..1.206] and 1.211 [1.194..1.218], both PASS; B' is outside it). Per the B-A1 ruling no PROPOSAL follows.
 
 What this does not show. One CPU (Apple M4 Pro), one Node / V8, two runs; it answers R-3 for the `_lbArr` calls in add / delete only. It does not show that branchy loses on another CPU or at another site, and it is not a law about branchy vs branchless search; a branch-prediction finding does not transfer by assumption (LEDGER #53). The WITHIN words say the harness could not separate B' from B on those lanes, not that they are equal. Recorded in LEDGER #59.
+
+## 23. Box-free bound guard -- the `_u` key guard boxes per class, per lifetime, per engine (research, 2026-12-09 / 10) -- E-c RULED
+
+Question (ROADMAP "# Box-free bound guard", LEDGER #69): which change to `x >= this._u` makes the key guard allocate
+nothing at any tier for every accepted universe, at what hot-body byte cost.
+Method: spike ladder R0..R4 (INTAKE `.handoff/research/boxfree/INTAKE-2026-12-10.md`) and the Q-BF-3 measurement: byte
+counts in fresh children with a one-HeapNumber box control (16 B on node, 12 B on the pc engine) and Smi must-fail
+controls (R0, R1, R3 / R4 (b), Q-BF-3), %IsSmi / source provenance (R2), parity checks vs a frozen HEAD copy with a MUT
+must-fail control (R3 / R4 (a), Q-BF-3), bytecode lengths (R3, Q-BF-3) and timing (R3 / R4 (d)); tier read back against
+a same-child dummy in R3 / R4 (b) and Q-BF-3 (R0: --trace-opt lines; R1 and R3 / R4 (d): the d6 REPORT's status codes).
+
+Findings (byte, bytecode-length or parity-check counts and R2 source provenance; node v26.8.2 / V8 14.6, 32-bit Smi,
+unless marked):
+- Every `_u` KEY guard in all five classes (has / add / delete / successor / predecessor) boxes one HeapNumber per load
+  per unoptimized call while an instance of that class with a non-Smi universe (a run-time `2 ** k`, or U >= 2^31) is
+  alive; the effect ends when the last such instance is collected. The set-op / range `_u` loads were not measured.
+- On a pointer-compressed engine (Electron 44.9.1 / V8 15.2, 31-bit Smi; measured on XFastTrie has / add / delete) the
+  box is 12 B and starts at U = 2^30; that engine's unoptimized HEAD code also allocates elsewhere with a Smi universe,
+  bytes that decay at a pinned tier (site not located).
+- A `node --expose-gc` reproducer exists (no natives flag). torture and the X / Y perf files build non-Smi-universe
+  instances (2^31, 2^31 + 1, 2^32); the bench's HeapNumber starts at Witness.mjs:503 and Subjects.mjs:234.
+- Options, XFastTrie copies, parity PASS vs HEAD for all (a MUT control failed): canonicalize-at-store (E-a) still
+  boxes with a U >= 2^31 instance; sign-flipped int32 bits (E-b2) are not Smis on a 31-bit-Smi engine; a typed-array
+  bound (E-d) boxes on U 2^32 instances; an always-Smi pre-check (E-c: `x > this._lo && x >= this._u`, `_lo = min(U -
+  1, 2^30 - 1)`) reads 0 at every tier for in-range keys below 2^30 on node (measured: key 5) and drops the guard's own
+  box on the pc engine, for +10 bytecode bytes per guarded method.
+- R4 (one --strict hold, QUIET host): the byte rows re-read identically (one cell differs: R3's one-window artefact, E-c
+  Sparkplug big31 p32 add, 37.33 -> 32.00) (Maglev / TurboFan 0 everywhere); timing n 45 per cell (REPORTED): E-c add /
+  has medians inside E0's IQR (+1.5% / +0.7%), a SLOW control 4.6x slower.
+- All five classes (Q-BF-3 copies): +10 B per key-guard method, +20 at each two-load successor in the Q3B form (the
+  planner input; RoaringSet.successor +27 in Q3A); RoaringSet#has 455 B keeps HAS_TREE 546 <= 640 and HAS_CHARGE 672 <=
+  766; parity 0 of 20,191 vs a frozen HEAD copy.
+- Not established: why the D6 tail never re-tiered XFastTrie.add; the pc engine's other allocation sites.
+
+Decision: RULED 2026-12-10 (maintainer, every Q-BF recommended): E-c with the `_lo` cap 2^30 - 1, every `_u` key guard
+of all five classes in one unit, a spawned natives gate per class in `npm test`, one JSDoc / ADR sentence with no
+number, a patch release. `.handoff/PROPOSAL-boxfree-guard.md` section 0.
+Evidence: `.handoff/research/boxfree/PROGRESS.md` (R0..R4, Q-BF-3) and its raw outputs; LEDGER #73.

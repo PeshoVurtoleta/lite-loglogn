@@ -9,7 +9,7 @@ cleared.*
 Numbering note: entries are numbered once, in section order (A #1-#16, B #17-#29, C #30-#39, D
 #40-#46, #54); #55 is at the end of section A; #47-#51 are the 2026-11-06 pre-release audit (end of
 section B); #52 and #53 are in section C (after #39). #56 and #57 are at the end of section B (after #51); #58 is at the end of
-section C (after #53). #59 is at the end of section A (after #55); #60 at the end of section B (after #57); #61 and #62 at the end of section C (after #58). #65 and #66 are at the end of section B (after #60, under "Pre-release audit 2026-12-07"); #67 at the end of section C (after #62); #68 at the end of section D (after #54); #69 at the end of section C (after #67). #63 and #64 are the audit fix burst's batch b (both section B, placed after #66). #70, #71 and #72 are at the end of section D (after #68). A new entry takes the next free number (#73 on) and is placed at the end of its
+section C (after #53). #59 is at the end of section A (after #55); #60 at the end of section B (after #57); #61 and #62 at the end of section C (after #58). #65 and #66 are at the end of section B (after #60, under "Pre-release audit 2026-12-07"); #67 at the end of section C (after #62); #68 at the end of section D (after #54); #69 at the end of section C (after #67). #63 and #64 are the audit fix burst's batch b (both section B, placed after #66). #70, #71 and #72 are at the end of section D (after #68). #73 is at the end of section C (after #69). A new entry takes the next free number (#74 on) and is placed at the end of its
 section; existing numbers never move. Commit ids are as on `main` after the maintainer's
 message rewrites (see #42); a pre-rewrite id appears only in #42, as the id that moved
 (a57c46f, f480ab4, 5601706 are not on main). `.handoff/` is gitignored: its paths resolve in
@@ -640,6 +640,52 @@ by file sha8). Sources: audit/2026-12-07/TRIAGE.md, opus-5.5_FINDINGS.md, fable-
 - Sources: `.handoff/research/d6-yft/REPORT.md` (repro.mjs, table1.txt .. table4.txt, prof.txt,
   decisive.txt, verify-orchestrator.txt); `.handoff/evidence/bench-adopt-3/a-b2-cells-2.txt`;
   `.handoff/PLAN-bench-adopt.md` AD-25, AD-26.
+
+### #73 -- A field's boxing reading is a per-class, per-lifetime, per-engine fact: the `_u` guard research *(MEASURED 2026-12-09 / 2026-12-10, Box-free guard research burst; E-c RULED 2026-12-10, engine change not yet made)*
+- Every `_u` KEY guard of all five classes (has / add / delete / successor / predecessor; 25
+  methods) allocates one HeapNumber per `_u` load while the method runs without optimized code AND
+  an instance of that class holding a non-Smi universe is ALIVE: 16 B on node v26.8.2 (32-bit Smi),
+  12 B on a pointer-compressed Electron 44.9.1 engine (pc measured: XFastTrie has / add / delete),
+  where the trigger already starts at U = 2^30. When the last such instance dies and a GC runs, a
+  new Smi instance reads 0 from its first call (R0 drop rows) -- #69's "for every instance of the
+  class once one instance is built" holds only while one is reachable. The set-op / range `_u` loads
+  (LogLogN.js:3513, :3540, :3567, :3578, :3887) were not measured.
+- `node --expose-gc` alone reproduces it (no natives): the first ~2,560 add(present) calls of a Smi
+  instance read 16 B each while one `2 ** 12`-universe XFastTrie is alive; the D6-shaped add +
+  delete path tiers up after 128 calls. The D6 tail's stall (~2,150 inner add calls, no tiering
+  line) is not reproduced.
+- test/torture.mjs and the X / Y perf files DO build non-Smi-universe instances (2^31, 2^31 + 1,
+  2^32: torture :745, :1409, :1437, :2163, the roaring workers :431 / :432 and :1247; XFastTriePerf
+  :105, YFastTriePerf :117): their zero readings are claims about their own process order. The
+  bench's HeapNumber is born at Witness.mjs:503 `2 ** w` and Subjects.mjs:234 `[universe, n]`
+  (double elements box the capacity too), D7 at Dimensions.mjs:721-722.
+- On the pc engine, unoptimized HEAD code with a Smi universe also allocates outside the guard;
+  those bytes decay at a pinned tier (interpreter 0 by window 7; Sparkplug has still 24 at window
+  7), site not located.
+- Options on XFastTrie copies (parity PASS for all; MUT failed the oracle): E-a canonicalize at the
+  store still boxes with a U >= 2^31 instance alive (OUT); E-b2 sign-flipped int32 bound is never a
+  Smi on a 31-bit-Smi engine and reads worse than HEAD there; E-d typed-array bound boxes on a U
+  2^32 instance; E-c (an always-Smi `_lo` = min(U - 1, 2^30 - 1) pre-check, `_u` loaded only for
+  keys above `_lo`) reads 0 at every tier for in-range keys below 2^30 on node (measured: key 5) and
+  removes the guard's box on the pc engine, +10 bytecode bytes per method. R4 (one --strict hold,
+  QUIET host, n 45) re-read the byte rows identically (one cell differs: R3's one-window artefact,
+  E-c Sparkplug big31 p32 add, 37.33 -> 32.00) and put E-c's add / has medians inside E0's IQR. At
+  all five classes (Q-BF-3 copies) every key-guard method costs +10 B (+20 at each two-load
+  successor in the Q3B form, the planner input; RoaringSet.successor +27 in Q3A), RoaringSet#has
+  stays inside HAS_TREE / HAS_CHARGE (546 / 672 vs 640 / 766), parity 0 of 20,191.
+- Trap (R4): a B/op lane whose BOX control allocates more than the new space reads low (7.7 for 16
+  B/op): a scavenge mid-lane undercounts (cause inferred: no scavenge count was taken). The control
+  caught it; the lane gave no verdict. Size a lane under one semispace, and keep the control that
+  proves it.
+- Trap: a Smi on one engine is not a Smi on another; an "int32 bits" field is only box-free where
+  int32 fits the Smi. And a tier decoder that prints words from an old bit table is wrong (#69,
+  again in R1): read the numeric status against a calibration dummy in the same child.
+- Rule (Law 14, Law 8): an allocation probe pins the tier and checks it against a same-child
+  calibration dummy, keeps the polluter alive for the whole reading, and names the engine's Smi
+  width.
+- Sources: `.handoff/research/boxfree/` (INTAKE-2026-12-10.md, PROGRESS.md R0..R4, Q-BF-3,
+  `r0*.txt`, r1.txt, r2-out/, `r3-*.txt`, `r4*.txt`, q3/, review-proposal.md,
+  review-proposal-r2-r3.md); `.handoff/PROPOSAL-boxfree-guard.md`.
 
 ---
 

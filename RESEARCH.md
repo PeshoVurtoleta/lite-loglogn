@@ -2098,3 +2098,83 @@ Decision: RULED 2026-12-10 (maintainer, every Q-BF recommended): E-c with the `_
 of all five classes in one unit, a spawned natives gate per class in `npm test`, one JSDoc / ADR sentence with no
 number, a patch release. `.handoff/PROPOSAL-boxfree-guard.md` section 0.
 Evidence: `.handoff/research/boxfree/PROGRESS.md` (R0..R4, Q-BF-3) and its raw outputs; LEDGER #73.
+
+---
+
+## 24. Knuth TAOCP 4A intake for StratifiedBitset and RoaringSet (2026-12-14) -- one lead: bitmap -> runs by edges
+
+Source: Knuth, The Art of Computer Programming, Volume 4A (Combinatorial Algorithms, Part 1), section 7.1.3 "Bitwise
+tricks and techniques" and its answers, read by the lite-fastbit32 main session from the
+maintainer's PDF. Read: pages 134-169, 186-197 (exercises) and 587-600 (answers); pages 170-185 read later the same
+day by the lite-loglogn main session. NOT read: 7.1.4 (BDDs) / 7.2 on. Ideas only, restated; nothing is copied.
+Nothing here is a PROPOSAL and no source file changed. KN1 is checked against a naive oracle (Probe below); the other
+formulas were only read.
+
+- **LEAD KN1: `RoaringSet.runOptimize()` converts a bitmap to runs one BIT at a time.** In each word that is neither 0
+  nor all ones it tests all 32 positions (`for (let b = 0; b < 32; b++)`, LogLogN.js:3249 at 176e8de; :3254 in the
+  Box-free working tree). The run COUNT just above it is already word-parallel
+  (`popcnt32(v & ~((v << 1) | (prev >>> 31)))`).
+  - Form: `e = v ^ ((v << 1) | carry)` has a 1 at each run start and at each first 0 after a run. Walk it with
+    `e & -e` and `e &= e - 1`; starts and ends alternate, and `carry` (is a run open?) crosses the word boundary.
+    The edge word is the book's: page 177 gives V = B xor (B << 1) for the edges within a bitmap row, and page 176 says
+    contour filling is simpler and faster on edges than on pixels. Removing the lowest 1 is formula 36 (page 140). Ours:
+    the carry across words and the walk that turns edges into (start, length - 1) pairs.
+  - The all-zeros and all-ones word cases need no branch of their own: with `carry`, `e` is 0 or a single edge there.
+  - Steps: one per run edge. The branch runs only at <= 2,047 runs, so at most 4,094 edges, against 32 tests per
+    partly filled word (up to 65,536 per container).
+  - Probe (2026-12-14, Node v26.8.2, 1 run, untimed, on COPIES of the loop, not the shipped method;
+    `.handoff/research/knuth-kn1/kn1.mjs`, output `kn1-out.txt`, command `run.sh`): 1,020 seeded bitmaps of 1 .. 2,047
+    runs, part of them with edges on word boundaries. The current loop and KN1 each match the naive oracle on all
+    1,020; a mutant that drops `carry` fails on all 1,020.
+
+    | runs | most bit tests, current loop | most steps, KN1 | B/call current | B/call KN1, `\| 0` | B/call KN1, Int32Array |
+    |---|---|---|---|---|---|
+    | 10 | 640 | 20 | 22,108 | 21,980 | about 0 |
+    | 1,000 | 41,408 | 2,000 | 26,295 | 18,400 | 0 |
+    | 2,047 | 57,824 | 4,094 | 30,272 | 20,192 | 0 |
+
+    Steps are the maximum over 60 bitmaps per row. B/call is the interpreter only (Sparkplug, Maglev and TurboFan off),
+    one bitmap per row, the mean of 60 calls. The last column is a variant (`kn1i`): the Int32Array view, plus 31 taken
+    directly at e = -2^31 and `e ^= 1 << b` in place of `e &= e - 1`. The view alone was not measured.
+  - Finding: the CURRENT loop boxes in the interpreter (Sparkplug not measured): 16 B for each Uint32Array word read
+    with bit 31 set, and (by reading, not isolated) 16 B more when the bit loop computes `v >>> 0` on such a word. The
+    README allocation table ("0 B (cold; no new buffer ...)") and the method's "Allocates nothing" comment do not say
+    so. Not measured on the shipped method, nor on its run-count loop, which reads the same words.
+  - Traps: `| 0` after a Uint32Array load is NOT enough in the interpreter (the load boxes first; LEDGER #20's `| 0`
+    fix does not cover this). Read through an Int32Array view of the same buffer, and avoid `-e` and `e - 1` at
+    e = -2^31 (both leave the 32-bit Smi range). The 0 B column holds for 32-bit Smis only: a pointer-compressed engine
+    (31-bit Smis, section 23) would still box words outside its range; not measured. The last run must close at 65,535.
+  - It is COLD code, outside the hot bytecode pins. An engine change all the same: parity against a frozen copy, the
+    runOptimize vectors, the LEDGER #47 second-call-changes-nothing gate, and a must-fail mutant that drops `carry`.
+  - Kill rule, before any release-grade run (amended by the maintainer 2026-12-14: speed OR allocation). Always: every
+    output identical; no loss beyond the A/A band at 10 and at 1,000 runs. Plus at least one of: median >= 1.10x
+    faster at 1,000 runs; or 0 B/call for this loop in the interpreter on 32-bit Smis, where the current loop boxes.
+    Otherwise record it here and close it. Still open: nothing is timed yet, and the shipped method is not measured.
+- **Pages 170-185: no second lead.** Prefix xor (page 177, exercise 36) turns edges back into a bitmap, but
+  `_promoteRunToBitmap` already fills whole words. The branchless merge (page 181) could fit `_intersectArrayArray`,
+  which is cold and already gallops: weak (section 17.5 left that search as it is). The rest is negaFibonacci codes,
+  graphics, CRC, MMIX instructions with no JS counterpart, and exercises 1-18.
+- **StratifiedBitset and vEBTree: nothing to add.** Page 164 only introduces van Emde Boas and defers it to Chapter 8,
+  which is not in this volume. Successor and predecessor already use the page 140 formulas plus `clz32`.
+- **Array-container search: no lead.** The byte-parallel compares (pages 152-153) would hold two 16-bit keys per 32-bit
+  word here, and 2 lanes never won robustly (section 16, S1). `_lbArr`: LEDGER #55 (`has`), #59 (add / delete).
+- **The carry-save popcount stays the WEAK lead of section 19.** Nothing in the pages read changes it.
+
+## 25. Knuth / van Emde Boas letters, 1977 (2026-12-14) -- history for vEBTree, no change
+
+Source: "The correspondence between Donald E. Knuth and Peter van Emde Boas on priority deques during the spring of
+1977", on van Emde Boas's own page: https://staff.fnwi.uva.nl/p.vanemdeboas/knuthnote.pdf (11 pages: a five-page
+classroom note and two letters). Read by the maintainer's Learning session, from OCR text. Not reviewed, not ruled.
+
+- **Worth citing.** Its cover page says it is the first document with the top-down recursive form in use today. Docs
+  candidate: one line in ADR 0009 or the README's vEBTree section.
+- **The same layout idea as ADR 0009.** Section D of the note replaces the pointers with flat arrays and computes
+  where each child starts. It uses three parallel arrays (size, least, greatest) and bit words at the bottom level.
+- **The same cure for double recursion, in another form.** Knuth keeps a set of size 1 out of the sub-structures, so
+  an insert into an empty one takes O(1). The sketch in 14.1 does it by not storing min in its cluster.
+- **Space.** Knuth works out 242,937 bytes for a universe of 2^20. vEBTree uses 131,604 bytes there (ADR 0009). The
+  layouts differ: his nodes also store a size, and his leaves hold 32 keys.
+- **No lead.** Nothing in it lowers the word reads per operation, so the comparison with StratifiedBitset does not
+  move.
+- The letters also say the first published versions used pointers because the machine model of the time did not allow
+  the arithmetic needed to compute addresses.

@@ -2178,3 +2178,24 @@ classroom note and two letters). Read by the maintainer's Learning session, from
   move.
 - The letters also say the first published versions used pointers because the machine model of the time did not allow
   the arithmetic needed to compute addresses.
+
+## 26. Knuth TAOCP Vol. 3 intake (2026-12-14) -- no lead for this package
+
+Source: Knuth, The Art of Computer Programming, Volume 3 (Sorting and Searching), 2nd edition, from a scan read through
+OCR. Read: the parts of 5.2.3, 6.2.1, 6.2.3 and 6.4 that bear on our members, with some of their answers. Ideas only,
+restated. Nothing was run on this package, not ruled. The leads for lite-logn are in its own RESEARCH.md, section 20.
+
+- **The XFastTrie level tables: nothing to take.** They are bucketized cuckoo tables. The word "cuckoo" was not found
+  in the OCR text of section 6.4. Deletion without tombstones (Algorithm R, pages 533-534) is for linear probing only;
+  a cuckoo delete just clears the slot.
+- **Shortened keys (6.4, exercise 13): WEAK.** A hash that can be inverted lets a table store only the part of the key
+  that the bucket number does not give. A level-L tag would need about L - log2(B_L) bits, so 16-bit tags would fit
+  more levels than the plain prefix does (today every level has 4-byte tags). By estimate it saves at most 2 of the 13
+  bytes per slot, and it needs an invertible mix per level and a second tag array. No consumer asks for it.
+- **`_lb16` and `_lbArr`: nothing new.** They use two-way tests and no equality test inside the loop, the idea the book
+  credits to Bottenbruch (page 422, exercise 23). Exercise 24 is the Eytzinger layout, already ruled out for dynamic
+  containers (section 17).
+- **Interpolation search (pages 419-420): no.** The book expects little gain until a table holds more than about 65,536
+  keys. An array container holds at most 4,096.
+- **A citation for vEBTree.** Page 152 lists stratified trees (van Emde Boas, Kaas and Zijlstra, Math. Systems Theory
+  10, 1977, 99-127) among priority queues, with O(log log M) operations for keys in [0, M).

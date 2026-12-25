@@ -45,19 +45,20 @@ export const PIN_NODE = 'v26.8.2';
 // EQUALITY); xft / yft: their NAMES at max BUDGET. counts: fns that compile more than once under the member's own
 // workload (default 1).
 export const EXPECTED = deepFreeze({
-    roar: {   // test/RoaringBytecode.test.js:108-114 PINS['14.6'] (node v26.8.2, V8 14.6.202.34-node.28; B-A10 re-cut;
-              // _mi / _lbRun added by audit 2026-12-07 T5: the non-search bodies RoaringSet#has calls)
+    roar: {   // test/RoaringBytecode.test.js:110-116 PINS['14.6'] (node v26.8.2, V8 14.6.202.34-node.28; B-A10 re-cut;
+              // _mi / _lbRun added by audit 2026-12-07 T5: the non-search bodies RoaringSet#has calls;
+              // has / add / delete / successor / predecessor re-cut 2026-12-11, box-free guard, PLAN-boxfree-guard TASK 3)
         driver: 'bc-roar.mjs',
         pins: {
-            has: 445, add: 932, delete: 992, successor: 577, predecessor: 694, min: 56, max: 56,
+            has: 455, add: 942, delete: 1002, successor: 597, predecessor: 704, min: 56, max: 56,
             _bmpNextGEQ: 363, _bmpPrevLEQ: 332, _lb16: 91, _lbArr: 150,
             _mi: 47, _lbRun: 79,
         },
         counts: {},
     },
-    veb: {    // test/VebBytecode.test.js:49-51 PINS['14.6']
+    veb: {    // test/VebBytecode.test.js:59-61 PINS['14.6'] (has / add / delete / successor / predecessor re-cut 2026-12-11, TASK 3)
         driver: 'bc-veb.mjs',
-        pins: { has: 218, add: 450, delete: 1285, successor: 850, predecessor: 838, min: 114, max: 133 },
+        pins: { has: 228, add: 460, delete: 1295, successor: 860, predecessor: 848, min: 114, max: 133 },
         counts: {},
     },
     xft: {    // test/XftBytecode.test.js:42 BUDGET, :46-47 NAMES (exactly one header per name)

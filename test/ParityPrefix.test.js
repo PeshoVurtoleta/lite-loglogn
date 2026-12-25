@@ -3,7 +3,7 @@
  * DETERMINISTIC). Prior members stay BYTE-IDENTICAL while vEBTree is appended.
  *
  * test/vectors/parity-prefix.json pins bytes + sha256 of three regions of
- * LogLogN.js, cut from `git show 25a7ad1:LogLogN.js` (0.4.1 engine bytes):
+ * LogLogN.js, cut from the build PIN.cut names by sha256 (box-free re-cut, 2026-12-10):
  *   - prefix:    from `// --- StratifiedBitset (0.2.0)` (inclusive) to the
  *                "\n" before `// --- vEBTree (0.5.0)` (exclusive), or EOF when
  *                that marker is absent. Holds StratifiedBitset, XFastTrie and
@@ -13,7 +13,7 @@
  *   - YFastTrie: from `// --- YFastTrie (0.4.0)` to the next `// --- ` line, or EOF.
  * The file header above the StratifiedBitset marker (VERSION, member list) is
  * NOT pinned: it changes with every release. test/Parity.test.js keeps its own
- * StratifiedBitset pin (parity.json) untouched.
+ * StratifiedBitset pin (parity.json); both are re-cut together.
  *
  * Fail closed: a start marker found 0 or > 1 times, or a named end marker found
  * > 1 times or before the start, yields no region (never a vacuous pass).
@@ -93,7 +93,7 @@ function mutateMid(text, p) {
 test('prefix pin shape', () => {
     assert.deepEqual(Object.keys(PIN), ['file', 'cut', 'regions']);
     assert.equal(PIN.file, 'LogLogN.js');
-    assert.equal(PIN.cut, '25a7ad1');
+    assert.equal(PIN.cut, 'sha256:79cbbcd1448b5eff015c231dbbd20aaaae2dc98ab0a92bb3203ac907f464fec9');
     assert.deepEqual(PIN.regions.map((p) => p.name), ['prefix', 'XFastTrie', 'YFastTrie']);
     for (const p of PIN.regions) {
         assert.deepEqual(Object.keys(p), ['name', 'from', 'to', 'bytes', 'sha256']);

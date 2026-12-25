@@ -253,7 +253,7 @@ START -- what do you need on a BOUNDED integer universe?
 - 0 B/op hot paths for keys < 2^30 (DETERMINISTIC: torture GATE `roaring lanes=93/93
   churn=1/1 ctl=19/19`). A key >= 2^31 returned by `successor` /
   `predecessor` / `min` / `max` can box when the call is not inlined: successor, predecessor,
-  add and delete are over the 460 B inlining limit (has 445 B, min / max 56 B are
+  add and delete are over the 460 B inlining limit (has 455 B, min / max 56 B are
   within; bytecode pinned in `test/RoaringBytecode.test.js` on V8 14.6).
 
 ### Avoid it

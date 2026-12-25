@@ -126,8 +126,8 @@ const MUTANTS = {
     // the update walk of add runs to level 1 instead of stopping at m
     fullwalk: [['for (let L = w; L > m; L--) {', 'for (let L = w; L > 0; L--) {']],
     // a bad key reaches the shared scratch: has() writes q[0] before its key check
-    badQ: [["    has(x) {\n        if (typeof x !== 'number' || (x >>> 0) !== x || x >= this._u) return false;\n        this._q[0] = x;",
-        "    has(x) {\n        this._q[0] = 0;\n        if (typeof x !== 'number' || (x >>> 0) !== x || x >= this._u) return false;\n        this._q[0] = x;"]],
+    badQ: [["    has(x) {\n        if (typeof x !== 'number' || (x >>> 0) !== x || (x > this._lo && x >= this._u)) return false;\n        this._q[0] = x;",
+        "    has(x) {\n        this._q[0] = 0;\n        if (typeof x !== 'number' || (x >>> 0) !== x || (x > this._lo && x >= this._u)) return false;\n        this._q[0] = x;"]],
     // the search reads _key (a leaf key during the descent)
     keyInSearch: [['        const q0 = this._q[0];\n        const w = this._w;\n        let lo = 0;',
         '        const q0 = this._q[0];\n        void this._key[0];\n        const w = this._w;\n        let lo = 0;']],

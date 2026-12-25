@@ -19,7 +19,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   kernel (the U-sweep double-log fit, both axes REPORTED, plus the O(log n) crossover foil), the
   eight dimensions D1..D8, a one-cell-per-process runner and an HTML report, and
   `benchmark/METHODOLOGY.md`. Foils: the `@zakkster/lite-logn` Scapegoat, a sorted array on read
-  cells, and a native `Set` on StratifiedBitset only. `LogLogN.js` is unchanged; `files[]` is
+  cells, and a native `Set` on StratifiedBitset only. The suite does not change `LogLogN.js`; `files[]` is
   unchanged and has no `benchmark/` entry.
 - **Churn key distributions (repo-only).** `Subjects.makeChurn(name, opts, distribution)` takes a
   third POSITIONAL argument, `'uniform'` | `'clustered'` | `'stride'`; undefined is uniform, the
@@ -34,8 +34,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Tests.** `test/Bench.test.mjs` (128 tests), `test/BenchMemory.test.js` (35) and
   `test/BenchWitness.test.js` (60) run inside `npm test` (DETERMINISTIC tier). `npm test` MEASURED
   on commit 2d0df59 (2026-12-09, Node v26.8.2): tests 1543, pass 1542, fail 0, cancelled 0,
-  skipped 1. With the export pin (126 -> 128) the total is EXPECTED 1545 tests, 1544 pass, 0 fail,
-  1 skipped (derived, not yet run). `test/Bench.test.mjs`
+  skipped 1. With the export pin (126 -> 128) and the box-free guard unit the total is 1624 tests,
+  1623 pass, 0 fail, 1 skipped (2026-12-25, Node v26.8.2, summed over 8 runs that split the 67
+  files; not one `npm test` run). `test/Bench.test.mjs`
   gates the verbatim pins, the matrix, determinism, space-with-speed (D1 bytes ===
   construct().byteLength === D3 peakBackingBytes), the D6 allocation verdict on five spawned
   one-cell `--expose-gc` children, retention churn over the three churn key distributions (plan
@@ -44,14 +45,52 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Tiers.** Every timing figure the suite prints is REPORTED: this package has no CI for it and
   nothing timed gates anything. The D6 allocation verdict is defined for a process that ran exactly
   one cell, which is what `npm run bench` spawns; see LEDGER #69 for why (the `_u` key guard of
-  `XFastTrie.add` / `delete`). An engine follow-up, "Box-free bound guard", is queued in
-  ROADMAP.md; it is research-first and not part of this program.
+  `XFastTrie.add` / `delete`). The engine follow-up, the box-free key guard, is under Changed below; it is not
+  part of this program.
+- **Box-free B/call gate (dev-only, DETERMINISTIC, in `npm test`).** `test/BoxFreeBcall.test.js` (51 tests) with
+  `test/helpers/bcallChild.mjs` and `test/fakes/bcall-fake.mjs`. One spawned child per build x class x tier reads the
+  new-space bytes per call of `has`, `add`, `delete`, `successor` and `predecessor` on keys below `_lo`, while two instances
+  of the same class with a HeapNumber `_u` (U = 2^32 and a run-time 2^12) are alive. The tier (interpreter, Sparkplug, Maglev)
+  is pinned and checked against a dummy function in the same child; a tier that does not match is a FAIL. On Node v26.8.2
+  (V8 14.6, arm64, no pointer compression, 2026-12-25) this build reads 0.00 B/call on all 75 rows (5 classes x 5 methods x
+  3 tiers). The pre-guard build (sha256 8b8072bd...) reads 16.00 B/call on 46 of its 50 interpreter and Sparkplug rows, 32.00
+  on the other 4 (`successor` of StratifiedBitset and RoaringSet), and 0.00 on its 25 Maglev rows. With that build in place of
+  `LogLogN.js`, 15 of the 51 tests fail, with 80 named problems. Known limits: one key and one path per method (real inserts,
+  real removals and RoaringSet's container kinds are not measured); a box inside the module-private `fmix32` can be missed;
+  at Maglev the helpers are not pinned, so a helper that boxes only until V8 optimizes it can be missed there; TurboFan is not
+  measured, and for it "at any tier" rests on the short-circuit (`x > this._lo && x >= this._u`: for a key below `_lo`
+  neither the key guard nor `successor`'s own bound check loads `_u`).
+- **Box-free guard parity tests (dev-only).** `test/BoxFreeParity.test.js` (13 tests) and
+  `test/big/BoxFreeParityBig.test.js` (8 tests, opt-in through `npm run test:big`).
+  `test/big/run.mjs` runs both big files and kills a timed-out or interrupted child as a process
+  group.
 
 ### Changed
 
+- **Key guard (engine).** See `decisions/0011-boxfree-key-guard.md`.
+  The 25 key guards of the five classes read `x > this._lo && x >= this._u`.
+  The StratifiedBitset and RoaringSet `successor` bound checks gain `x >= this._lo &&`.
+  Each class has a new own field, `_lo`. No API or answer change.
+  Each guarded method grows 10 bytes of bytecode, those two `successor`s 20.
+  RoaringSet pins (V8 14.6): has 455, add 942, delete 1002, successor 597, predecessor 704.
+  vEBTree pins: has 228, add 460, delete 1295, successor 860, predecessor 848.
+  vEBTree `add` is 460 B, exactly at the inlining limit, held by a `<= 460` row and a padded control.
+  Parity with the pre-guard build: 0 differences over 19,243 rows (2026-12-25).
+  Parity of the StratifiedBitset rows at U >= 2^31 - 1: 948 rows, `npm run test:big`, green on 2026-12-21.
+  Torture (2026-12-25, Node v26.8.2, 1 run): 0 B/op, gc major 0, leak size 0/0.
+- **Parity vectors re-cut.** The pinned region of `parity.json` goes from 8,289 to 8,473 bytes.
+  The three regions of `parity-prefix.json` go from 50,269 / 24,464 / 17,514 to 50,787 / 24,631 /
+  17,681 bytes, and the file names its cut, sha256 79cbbcd1....
+  They hold the new bytes, not those of 0.2.0 / 0.4.1.
 - **Package scripts.** `bench` (`node benchmark/Bench.mjs`) and `bench:report` (the same, then
   `node benchmark/Report.mjs`) are restored; this reverses the 0.3.0 removal, which was made while
   `benchmark/` did not exist. Neither is part of `npm test` or `npm run verify`.
+
+### Fixed
+
+- **Docs: `RoaringSet.runOptimize()` allocation wording.** README and `LogLogN.d.ts` no longer say
+  that it allocates nothing: unoptimized code may box HeapNumbers on bitmap words (measured on
+  copies of the loop, not the shipped method).
 
 ## [0.7.0] - 2026-12-07
 

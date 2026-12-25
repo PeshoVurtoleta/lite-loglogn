@@ -174,9 +174,9 @@ function mutate(edits) {
     return 'data:text/javascript;base64,' + Buffer.from(text).toString('base64');
 }
 
-const ADD_HEAD = '        if (typeof x !== \'number\' || (x >>> 0) !== x || x >= this._u) throwKey(x, this._u);\n' +
+const ADD_HEAD = '        if (typeof x !== \'number\' || (x >>> 0) !== x || (x > this._lo && x >= this._u)) throwKey(x, this._u);\n' +
     '        const t = this._t;\n        const g = this._g;\n        let b = 0;\n        let w = this._w;\n        let ps = -1;';
-const HAS_HEAD = '        if (typeof x !== \'number\' || (x >>> 0) !== x || x >= this._u) return false;\n' +
+const HAS_HEAD = '        if (typeof x !== \'number\' || (x >>> 0) !== x || (x > this._lo && x >= this._u)) return false;\n' +
     '        const t = this._t;\n        const g = this._g;\n        let b = 0;\n        let w = this._w;\n        while (w > 8) {';
 const SUCC_SCAN = '                let p = c + (s >>> 5);\n' +
     '                let v = (t[p] | 0) & (-1 << (s & 31));\n' +

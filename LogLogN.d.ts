@@ -5,6 +5,7 @@
  * and the classes `StratifiedBitset`, `XFastTrie`, `YFastTrie`, `vEBTree` and `RoaringSet` (with the chunk and dump snapshot interfaces `RoaringSetChunkDump`, `RoaringSetDump`). The three-place version sync
  * (package.json / LogLogN.js VERSION / llms.txt) is gated by test/QaAudit.test.js. One ambient declaration
  * block per member is appended below as each member ships. ASCII-only.
+ * Allocation, all five classes (decisions/0011): the key guard loads no non-Smi field for in-range keys below 2^30; unoptimized code on a 31-bit-Smi engine may still allocate elsewhere.
  *
  * @license MIT
  */
@@ -299,7 +300,7 @@ export class YFastTrie {
  * >= 2^31 on Node (>= 2^30 on Chrome / Electron, pointer-compressed) may box as
  * a HeapNumber when the returning call is not inlined. On V8 14.6 (Node v26.8.2)
  * successor / predecessor are never inlined (traced in Maglev and TurboFan:
- * bytecode 850 / 838 B, over the 460 B inlining limit), so a returned key >= 2^31
+ * bytecode 850 / 838 B then, 860 / 848 B now, over the 460 B inlining limit), so a returned key >= 2^31
  * boxes there: 16 B per call (measured, torture control CV7). That trace is scoped to that V8. clear() allocates
  * nothing; the constructor allocates the columns once.
  */
@@ -410,7 +411,7 @@ export interface RoaringSetDump {
  * Hot methods allocate 0 bytes for keys < 2^30. A returned key >= 2^31 on Node
  * (>= 2^30 on Chrome / Electron, pointer-compressed) boxes as a HeapNumber when
  * the returning call is not inlined. On V8 14.6 (Node v26.8.2) successor /
- * predecessor are over the 460 B inlining limit (bytecode 577 / 694 B, one body
+ * predecessor are over the 460 B inlining limit (bytecode 597 / 704 B, one body
  * for both layouts, pinned in test/RoaringBytecode.test.js; 647 / 785 B before
  * the P-5 shrink; ADR 0010), and the measured cost on keys in [2^31, 2^32) is
  * successor ~32, predecessor ~32, min ~16, max ~16 B per call; has 0 from an
@@ -488,8 +489,8 @@ export class RoaringSet {
      * runs <= 2,048; a bitmap becomes an array when it holds <= 4,096 keys and fewer than 2 x runs keys,
      * else runs (small runs when <= 32 runs and a small slot is free) when runs <= 2,047, else it stays a
      * bitmap; a runs chunk moves to small runs when <= 32 runs and a small slot is free, else to an array
-     * when 2 x keys < 4 x runs. A second call changes no chunk (idempotent). Allocates nothing, never
-     * throws. Returns this. Cadence: `add()` never re-encodes, so call it at a chunk boundary
+     * when 2 x keys < 4 x runs. A second call changes no chunk (idempotent). No new buffer; unoptimized
+     * code may box HeapNumbers on bitmap words. Never throws. Returns this. Cadence: `add()` never re-encodes, so call it at a chunk boundary
      * (`key >>> 16` changes) once at least 4,096 keys were added since the last call; see the README
      * section "runOptimize() cadence".
      */

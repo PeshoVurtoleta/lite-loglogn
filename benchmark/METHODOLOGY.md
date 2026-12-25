@@ -80,8 +80,9 @@ cannot leak into the next.
   `Dimensions.allocCurve`, throw instead of reporting an unmeasured zero. In a run
   the `zeroAlloc` verdict is taken inside that one-cell child process, and it holds
   for a process that has run exactly one cell: a process that has run other cells
-  can read a non-zero rate (YFastTrie churn, 16 B per bucket split or merge, until
-  the inner XFastTrie.add / delete has optimized code; LEDGER #69). A `false`
+  could read a non-zero rate on the engine before the box-free key guard (ADR 0011; YFastTrie churn, 16 B per
+  bucket split or merge, until the inner XFastTrie.add / delete had optimized code; LEDGER #69). The
+  rule stays whatever the engine does. A `false`
   verdict is printed in the summary table and in the report; it does not change the
   exit code. The gate for that rule is the spawned-child test in
   `test/Bench.test.mjs` (A5).

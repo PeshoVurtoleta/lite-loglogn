@@ -401,3 +401,14 @@ History above is unchanged. This Amendment supersedes the figures named below.
   because the table costs 2 reads and the narrower window saves only 1; `has` on a 2,048-key
   one-bucket array goes 16 -> 18 in the same search, not a gated row; `test/RoaringCount.test.js`
   gates the evenly spaced rows and the worst rows `rs1-skew-4096-b13-hole`.
+
+## Addendum 2026-12-25 -- box-free key guard (ADR 0011)
+
+History above is unchanged. This Addendum supersedes the figures named below, for the build of sha256
+79cbbcd1... (`decisions/0011-boxfree-key-guard.md`).
+
+- Pins (V8 14.6): `has` 455, `add` 942, `delete` 1002, `successor` 597, `predecessor` 704, in place of
+  445 / 932 / 992 / 577 / 694. The other pins stand.
+- HAS_TREE 536 -> 546 (<= 640). HAS_CHARGE 662 -> 672 = 455 + 47 + 91 + 79 (<= 766). With a padded
+  `_lbRun` or `_mi` the charge is 792, was 782.
+- "`has` is 445 in the shipped engine" above is true of 0.7.0 as published.

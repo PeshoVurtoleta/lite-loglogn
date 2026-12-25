@@ -355,7 +355,7 @@ StratifiedBitset (v0.2.0)  <-- headline; brings up witness (both sweeps) + tortu
               <-- done 2026-12-09 (repo-only, no version bump; LogLogN.js byte-identical)
                  |
                  v
-        Box-free bound guard (engine unit)  <-- queued, research-first, after Benchmark-ADOPT (see its brief)
+        Box-free bound guard (engine unit)  <-- landing (E-c RULED; G1 engine, G2 gate and G3 docs go in one commit, O-4; G2's gate green 2026-12-25)
                  |
                  v
         FusionTree spike S0-S2 (magic or wall, one research session; .handoff/research/fusion/)  <-- RAN early
@@ -897,7 +897,7 @@ status: done (2026-12-09; repo-only. Landed: framework + matrix, memory kernel, 
         byte-identical
         throughout (sha256/16 8b8072bd901d29e9), `files[]` unchanged. The plan text below is the
         ORIGINAL brief: as built, only Harness.mjs and Template.mjs are byte-identical copies
-        (CHANGELOG [Unreleased] says the same). Engine follow-up still queued: "Box-free bound
+        (CHANGELOG [Unreleased] says the same). Engine follow-up: "Box-free bound
         guard", below)
 gc_maxMajor: 0
 gc_maxPauseMs: 4
@@ -959,14 +959,15 @@ DONE WHEN
 ```
 
 ===============================================================================
-# Box-free bound guard -- the `_u` key guard of XFastTrie.add / delete (engine unit, queued)
+# Box-free bound guard -- the 25 `_u` key guards of all five classes, plus LogLogN.js :226 / :2785 at 8b8072bd (engine unit)
+#   (Q-BF-3 (a): every `_u` KEY guard of all five classes in one unit; :226 / :2785 get their own pre-check)
 ===============================================================================
 
 ```markdown
 ---
 package: "@zakkster/lite-loglogn"
-version_target: to be ruled (an engine change: at least a patch)
-status: queued (research-first; after Benchmark-ADOPT; NOT a coder task of that program)
+version_target: "patch (Q-BF-7 (a))"
+status: "landing (G1 + G2 + G3 in one commit, O-4; G2's B/call gate green, and red on the pre-guard build, 2026-12-25)"
 gc_maxMajor: 0
 gc_maxPauseMs: 4
 alloc_bytes_per_op: 0
@@ -978,6 +979,8 @@ gate_note: research first; the maintainer rules the research pass's Q-ids BEFORE
 ---
 
 # lite-loglogn -- a bound guard that boxes at no tier
+
+HISTORY: PURPOSE and TASKS below are the ORIGINAL research-first brief. The research ran 2026-12-09 / 10 (RESEARCH.md section 23, LEDGER #73) and E-c was RULED 2026-12-10 (Q-BF-1..7 all (a)); RESEARCH 23 records the answers and what is "Not established" (why the D6 tail never re-tiered XFastTrie.add).
 
 PURPOSE
   Fact (LEDGER #69, measured in `.handoff/research/d6-yft/REPORT.md`; no figure repeated here): the
@@ -1005,25 +1008,33 @@ TASKS
     - is there a reproducer that needs no natives flag?
   - Only after the maintainer's ruling: planner -> coder -> review.
 
-ASSERTIONS (owed by that future unit; each "must")
+ASSERTIONS (owed by this unit; each "must")
   - A gate that fails on the old code: an in-process allocation read taken after a HeapNumber-
     universe instance exists (tier checked, or no verdict: LEDGER Law 14).
-  - Parity against `git show HEAD:LogLogN.js`.
+  - Parity against a FROZEN copy of bd9864a / 8b8072bd (never `git show HEAD:`: after the commit HEAD is the code under test, Law 2; PROPOSAL section 3 B6 (v)).
+  - Commit rule (C-15, O-4 "No commit before G2"): G1 is a working-tree state only. It is not releasable until G2's natives B/call gate is APPROVED and green. No G1 commit at all until then; G1 and G2 commit together.
   - `npm run torture` unchanged.
   - Every bytecode / inlining pin re-counted (Law 3).
   - The bench's one-cell-per-process rule must stay, whatever the engine does.
 
 HOT PATH
-  Yes: the guard sits in XFastTrie.add / delete and YFastTrie's split / shrink paths. Bytes in the
-  body count (package law); the research pass reports the byte cost of each option.
+  Yes: the 25 key guards of all five classes (Q-BF-3 (a)) plus LogLogN.js :226 / :2785 (at 8b8072bd) -- XFastTrie.add / delete, YFastTrie's split / shrink paths and the other classes' guards. Bytes in the
+  body count (package law); the research pass reported the byte cost of each option (RESEARCH.md section 23).
 
 NON-GOALS
   No masking in benchmark/Subjects.mjs or Witness.mjs (AD-26 (2)). No API change. No new member.
 
 DONE WHEN
-  the research PROPOSAL is ruled by the maintainer; then: the guard reads no HeapNumber at any tier
-  with a non-Smi universe, the owed gate is red on the old code and green on the new, parity and
-  torture hold
+  the research PROPOSAL is ruled (E-c RULED 2026-12-10: an always-Smi `_lo` = min(U - 1, 2^30 - 1) pre-check,
+  `_u` loaded only above it; Q-BF-1..7 all (a)); then: the key guard loads no non-Smi field at any tier for
+  in-range keys below 2^30 (Q-BF-2 (a) residual: keys in [2^30, 2^31) on a polluted class still load `_u` on
+  node; a key >= 2^31 is itself a HeapNumber), the owed gate is red on the old code and green on the new,
+  parity and torture hold
+
+AS BUILT (2026-12-25): the gate measures interpreter, Sparkplug and Maglev. TurboFan is not measured;
+  "at any tier" rests there on the short-circuit: for a key below `_lo` neither the key guard nor
+  `successor`'s own bound check loads `_u`. At x === `_lo` the StratifiedBitset and RoaringSet
+  `successor` check does.
 ```
 
 ### Tier 2 -- queued, one per session (RESEARCH.md section 4, Tier 2)

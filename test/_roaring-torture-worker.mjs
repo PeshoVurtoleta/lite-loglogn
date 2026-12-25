@@ -1148,11 +1148,12 @@ export function attributionLine(hi) {
 const CR_CLASS = 'export class RoaringSet {\n';
 // has(): its header and the first 8 body lines (RoaringSet-only text: _mi / _kind; a second has(x) in the
 // class cannot be a pure insertion). Inject AFTER: the lo line is the last anchor line.
-const CR_HAS_ANCHOR = "    has(x) {\n        if (typeof x !== 'number' || (x >>> 0) !== x || x >= this._u) return false;\n" +
+const CR_HAS_ANCHOR = "    has(x) {\n        if (typeof x !== 'number' || (x >>> 0) !== x || (x > this._lo && x >= this._u)) return false;\n" +
     '        const c = x >>> 16;\n        const m = this._mi(c);\n        const k = this._kind[m];\n' +
     '        if (k === 0) return false;\n        if (k === 6) return true;\n        const lo = x & 0xFFFF;\n';
 // add()'s array -> bitmap promote call site (hot body; must sit inside RoaringSet's add()). Inject BEFORE.
 const CR_CONV_ANCHOR = '            this._promoteArrayToBitmap(m, slot, lo);\n            this._size++;\n';
+const CR_HAS_HEAD = '\n    has(x) {\n';
 const CR_ADD_HEAD = '\n    add(x) {\n';
 const CR_DEL_HEAD = '\n    delete(x) {\n';
 // _pageAcquire's page map (cold, paged only; G5-B3 DELTA S-5): must sit inside _pageAcquire. Inject AFTER.
@@ -1193,7 +1194,13 @@ export function crSource(base, name) {
     if (cnt('__cr') !== 0) return { n, src: null, bad: 'BAD the source already names __cr' };
     const cls = base.indexOf(CR_CLASS);
     const at = base.indexOf(m.anchor);
-    if (m.at === 'has' && !(at > cls)) return { n, src: null, bad: 'BAD has anchor at ' + at + ' before the class (' + cls + ')' };
+    if (m.at === 'has') {
+        const hasAt = base.indexOf(CR_HAS_HEAD, cls);
+        const endAt = hasAt < 0 ? -1 : base.indexOf(CR_ADD_HEAD, hasAt);
+        if (!(hasAt > cls && at > hasAt && endAt >= at + m.anchor.length)) {
+            return { n, src: null, bad: 'BAD anchor at ' + at + ' not inside RoaringSet has() (' + hasAt + '..' + endAt + ')' };
+        }
+    }
     if (m.at === 'add') {
         const addAt = base.indexOf(CR_ADD_HEAD, cls);
         const delAt = addAt < 0 ? -1 : base.indexOf(CR_DEL_HEAD, addAt);

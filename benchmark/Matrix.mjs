@@ -21,8 +21,8 @@
  *   - COUNTER-FOIL: a native Set on StratifiedBitset ONLY -- has() without
  *              successor / predecessor (the order tax). The other four read "n/a".
  *
- * Every LogLogN.js / llms.txt line number below is as of LogLogN.js 0.7.0
- * (bcc6884, sha256 8b8072bd...0914). Census figures are from
+ * Every LogLogN.js line number below is as of sha256 79cbbcd1...fec9 (the box-free
+ * key guard); the llms.txt ones hold since 0.7.0 (bcc6884). Census figures are from
  * .handoff/evidence/bench-adopt/census.txt (plan AD-15).
  */
 
@@ -245,9 +245,9 @@ export const OP_CLASS = Object.freeze({
  * The capacity / load knob each member exposes, or NA when it has none. Members
  * with a knob are the ones a space-time Pareto can sweep; StratifiedBitset and
  * vEBTree are sized by the universe alone (constructor(universe), LogLogN.js:127,
- * :1458), so their Pareto reads NA (the string, never 0).
- *   - XFastTrie / YFastTrie: `capacity` (LogLogN.js:435, :1065).
- *   - RoaringSet: the `maxSmall` / `maxLarge` container pools (LogLogN.js:2116),
+ * :1461), so their Pareto reads NA (the string, never 0).
+ *   - XFastTrie / YFastTrie: `capacity` (LogLogN.js:436, :1067).
+ *   - RoaringSet: the `maxSmall` / `maxLarge` container pools (LogLogN.js:2120),
  *     sized by roaringPools below.
  */
 export const CAPACITY_KNOB = {
@@ -289,15 +289,15 @@ export const NOT_ADOPTED = Object.freeze({
             'container promote / demote with hysteresis (llms.txt:420-422), so a max here is unlabelled.',
     }),
     clearWitness: Object.freeze({
-        StratifiedBitset: 'clear() zero-fills every level of the bit tree (`_bits.fill(0)`, LogLogN.js:319-322): ' +
+        StratifiedBitset: 'clear() zero-fills every level of the bit tree (`_bits.fill(0)`, LogLogN.js:320-323): ' +
             'a fill, not an O(1) reset (kit rule, lite-o1 Matrix.mjs:515).',
         XFastTrie: 'clear() zeroes the occupancy column of every level table and rewrites the layout ' +
-            '(LogLogN.js:707): a fill, not an O(1) reset (kit rule, lite-o1 Matrix.mjs:515).',
-        YFastTrie: 'clear() clears the inner XFastTrie and zero-fills the bucket sizes (LogLogN.js:1263): ' +
+            '(LogLogN.js:709): a fill, not an O(1) reset (kit rule, lite-o1 Matrix.mjs:515).',
+        YFastTrie: 'clear() clears the inner XFastTrie and zero-fills the bucket sizes (LogLogN.js:1266): ' +
             'a fill, not an O(1) reset (kit rule, lite-o1 Matrix.mjs:515).',
         vEBTree: 'clear() zero-fills the whole tree and rewrites every header (`_t.fill(0)` + `_init()`, ' +
-            'LogLogN.js:1974-1978): a fill, not an O(1) reset (kit rule, lite-o1 Matrix.mjs:515).',
-        RoaringSet: 'clear() walks every live chunk and zero-fills the top pyramid (LogLogN.js:2886): ' +
+            'LogLogN.js:1978-1982): a fill, not an O(1) reset (kit rule, lite-o1 Matrix.mjs:515).',
+        RoaringSet: 'clear() walks every live chunk and zero-fills the top pyramid (LogLogN.js:2891): ' +
             'a walk plus a fill, not an O(1) reset (kit rule, lite-o1 Matrix.mjs:515).',
     }),
 });
@@ -317,8 +317,8 @@ export const UNIVERSE_SWEEP = [2 ** 16, 2 ** 20, 2 ** 24, 2 ** 28, 2 ** 30];
 
 /**
  * The largest universe each constructor accepts: 2^32 for all five (plan
- * AD-15(1); 2^32 + 1 is a RangeError at LogLogN.js:128-129, :436-437, :1066-1067,
- * :1459-1460, :2117-2118). This is the ENGINE bound, not a bench budget: the
+ * AD-15(1); 2^32 + 1 is a RangeError at LogLogN.js:128-129, :437-438, :1068-1069,
+ * :1462-1463, :2121-2122). This is the ENGINE bound, not a bench budget: the
  * byte budget below is a separate test.
  */
 export const UNIVERSE_CAP = {
@@ -340,7 +340,7 @@ export const UNIVERSE_MIN = {
 
 /**
  * The fixed part of the XFastTrie / YFastTrie capacity bound: capacity is an
- * integer in [1, min(universe, 2^24)] (LogLogN.js:441, :1071; plan AD-15(1)).
+ * integer in [1, min(universe, 2^24)] (LogLogN.js:442, :1073; plan AD-15(1)).
  * See nCapFor for the rule per member.
  */
 export const N_CAP = 2 ** 24;
@@ -360,10 +360,10 @@ export const BYTE_BUDGET = 2 ** 30;
 
 /**
  * MIRROR of the module-private engine constant `const DEMOTE_SMALL = 32;` at
- * LogLogN.js:1984 (it is not exported, so it cannot be read from the module
+ * LogLogN.js:1988 (it is not exported, so it cannot be read from the module
  * namespace; a test binds this mirror to the engine source text). A large-slot
  * array container returns to a small slot only when a delete leaves <=
- * DEMOTE_SMALL keys (LogLogN.js:2068-2071), so under churn a chunk can hold a
+ * DEMOTE_SMALL keys (LogLogN.js:2072-2075), so under churn a chunk can hold a
  * large slot with as few as DEMOTE_SMALL + 1 keys: that is the divisor of rule R.
  */
 export const DEMOTE_SMALL = 32;
@@ -386,7 +386,7 @@ function isIntFrom(v, lo) {
  *   maxSmall = max(1, min(C, floor(n / 2), 65535))
  *   maxLarge = max(1, min(C, floor(n / (DEMOTE_SMALL + 1)), 65534))
  *
- * 65535 / 65534 are the constructor's own caps (LogLogN.js:2122-2131). The census
+ * 65535 / 65534 are the constructor's own caps (LogLogN.js:2126-2135). The census
  * filled 27 (U, n) points x 3 key distributions under this rule with 0 throws
  * (census.txt "(e) RULE-R NO-THROW PROBE"). Subjects.ctorArgs is the ONLY caller;
  * no kernel restates the rule. Fails closed on a universe outside [1, 2^32] or an
@@ -410,7 +410,7 @@ export function roaringPools(universe, n) {
 
 /**
  * The most keys a member can hold at a universe: min(U, N_CAP) for XFastTrie and
- * YFastTrie (their capacity bound, LogLogN.js:441, :1071); U for the other three
+ * YFastTrie (their capacity bound, LogLogN.js:442, :1073); U for the other three
  * (a set of distinct integers in [0, U) has at most U of them).
  * @param {string} member
  * @param {number} universe
@@ -478,7 +478,7 @@ function vebBytes(universe) {
 
 /**
  * Cold. RoaringSet bytes, DIRECT layout: 8,460 + 11 C + 130 maxSmall + 8,522
- * (maxLarge + 1) + 2 maxLarge (LogLogN.js:2085-2087). Rule R leaves maxPages at
+ * (maxLarge + 1) + 2 maxLarge (LogLogN.js:2089-2091). Rule R leaves maxPages at
  * its default (all pages), which is direct at every universe (llms.txt:425).
  */
 function roaringBytes(universe, maxSmall, maxLarge) {

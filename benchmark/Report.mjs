@@ -520,7 +520,7 @@ function sectionD6(view, svg) {
         'true with max major GC 0 is the expected reading; both are REPORTED and change no exit code (the ' +
         'gated 0 B/op statements are `npm run torture` and `npm run test:perf`). The verdict is taken in a ' +
         'process that has run exactly one cell: a process that has run other cells can read a non-zero ' +
-        'rate (YFastTrie churn, 16 B per bucket split, until XFastTrie.add is optimized) (LEDGER #69). ' +
+        'rate (on the engine before the box-free key guard: YFastTrie churn, 16 B per bucket split, until XFastTrie.add was optimized) (LEDGER #69). ' +
         'Throughput (ops/ms) is REPORTED.',
         chart, tableRows(['member', 'zeroAlloc', 'B/op at each n', 'max major GC', 'max pause ms/1e6op'], rows));
 }

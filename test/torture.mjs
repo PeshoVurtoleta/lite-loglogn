@@ -1999,7 +1999,7 @@ async function main() {
     // delete retains [x] when x is the max, through V3's alloc lane: alloc > 0)
     // -- CV5 and CV6 each run in their own Worker through V3's Worker path,
     // CV7 bigSucc (V4's step + successor(2^30 - 1), which returns 2^31 from a
-    // never-inlined 850 B method, on V4's own instance: excess >= NS_MAX_EXCESS),
+    // never-inlined 860 B method, on V4's own instance: excess >= NS_MAX_EXCESS),
     // CV8 retained array (V5 size > 0), CV9 v3WorkerBox (one [i] every 8th op on
     // V3's step inside the V3 Worker, after V3's lanes, same isolate + baseline:
     // excess >= NS_MAX_EXCESS, baseMin in range (nsBaseOk) AND excess + baseMin >

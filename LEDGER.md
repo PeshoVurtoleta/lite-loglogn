@@ -9,7 +9,7 @@ cleared.*
 Numbering note: entries are numbered once, in section order (A #1-#16, B #17-#29, C #30-#39, D
 #40-#46, #54); #55 is at the end of section A; #47-#51 are the 2026-11-06 pre-release audit (end of
 section B); #52 and #53 are in section C (after #39). #56 and #57 are at the end of section B (after #51); #58 is at the end of
-section C (after #53). #59 is at the end of section A (after #55); #60 at the end of section B (after #57); #61 and #62 at the end of section C (after #58). #65 and #66 are at the end of section B (after #60, under "Pre-release audit 2026-12-07"); #67 at the end of section C (after #62); #68 at the end of section D (after #54); #69 at the end of section C (after #67). #63 and #64 are the audit fix burst's batch b (both section B, placed after #66). #70, #71 and #72 are at the end of section D (after #68). #73 is at the end of section C (after #69). A new entry takes the next free number (#74 on) and is placed at the end of its
+section C (after #53). #59 is at the end of section A (after #55); #60 at the end of section B (after #57); #61 and #62 at the end of section C (after #58). #65 and #66 are at the end of section B (after #60, under "Pre-release audit 2026-12-07"); #67 at the end of section C (after #62); #68 at the end of section D (after #54); #69 at the end of section C (after #67). #63 and #64 are the audit fix burst's batch b (both section B, placed after #66). #70, #71 and #72 are at the end of section D (after #68). #73 is at the end of section C (after #69). #74 and #76 are at the end of section D (after #72, in that order); #75 is at the end of section C (after #73). A new entry takes the next free number (#77 on) and is placed at the end of its
 section; existing numbers never move. Commit ids are as on `main` after the maintainer's
 message rewrites (see #42); a pre-rewrite id appears only in #42, as the id that moved
 (a57c46f, f480ab4, 5601706 are not on main). `.handoff/` is gitignored: its paths resolve in
@@ -28,7 +28,7 @@ vEB PLAN A9, vEB PLAN C-19).
 1. **A gate fails open until a control proves it closed.** Every checker row needs a control
    that fails on that row alone; an unknown kind, a NaN, a write undone before the compare, a
    crashed or timed-out mutant is a FAIL, never a pass. An exemption outlives the line it
-   excused unless a must-fail deletes it with that line. *(#22, #23, #24, #25, #26, #28, #49, #60, #61, #63, #64, #70, #71, #72)*
+   excused unless a must-fail deletes it with that line. *(#22, #23, #24, #25, #26, #28, #49, #60, #61, #63, #64, #70, #71, #72, #75)*
 2. **An expected value never comes from the thing it checks.** Not from the code or list under
    test, not from a constant, not from one PRNG stream that also draws the ops. *(#27, #46, #70)*
 3. **Bytes in a hot body are the budget.** A dead exit, an inline `instanceof`, an early reject
@@ -44,11 +44,11 @@ vEB PLAN A9, vEB PLAN C-19).
 7. **Timers and floors come from a measured worst, with headroom, on the build they guard.**
    *(#32, #37)*
 8. **Counts, traces and searches each prove one thing.** Counts are not time; EXPECTED is not
-   TRACED; a hill-climb maximum is a lower bound. *(#35, #36)*
+   TRACED; a hill-climb maximum is a lower bound. *(#35, #36, #73)*
 9. **A doc claim is gated, engine-derived, or removed.** An exception recorded in one place
-   (an ADR) reaches every surface that states the rule. *(#29, #40, #48, #64, #66, #71)*
+   (an ADR) reaches every surface that states the rule. *(#29, #40, #48, #64, #66, #71, #74, #76)*
 10. **A REJECT chain names a class: close the class, not the survivor; park after the second
-    REJECT.** *(#40, #41)*
+    REJECT.** *(#40, #41, #74)*
 11. **Name a build by its content, not its commit id.** Rewrites and autostash move ids and
     files under a running burst. *(#42, #44)*
 12. **When engine and contract disagree, the maintainer picks which one moves, and the loser
@@ -56,7 +56,7 @@ vEB PLAN A9, vEB PLAN C-19).
 13. **Quote the claim, not the reviewer's sentence.** *(#45, #70)*
 14. **A DETERMINISTIC gate may not rest on an unverified JIT decision.** A control that only
     flips when TurboFan boxes a value either checks the tier or reports no verdict; otherwise
-    load turns it into a coin. *(#31, #50)*
+    load turns it into a coin. *(#31, #50, #73, #75)*
 15. **One auditor is a sample, not a census.** Two blind auditors with one brief found
     disjoint sets; a cold pass that "checks" a contract once can miss its second application.
     The 2026-12-07 audit is a second source: 3 of 8 distinct findings common, 1 Opus-only, 4
@@ -609,7 +609,7 @@ by file sha8). Sources: audit/2026-12-07/TRIAGE.md, opus-5.5_FINDINGS.md, fable-
   `process.exitCode` instead of calling `process.exit()`; cap the child with a timeout.
 - Sources: audit/2026-12-07/TRIAGE.md "Not findings, recorded" (harness trap).
 
-### #69 -- An allocation verdict read non-zero only after other cells had run: a non-Smi field loaded by unoptimized code *(MEASURED 2026-12-08, Benchmark-ADOPT burst 4; engine change DEFERRED by the maintainer)*
+### #69 -- An allocation verdict read non-zero only after other cells had run: a non-Smi field loaded by unoptimized code *(MEASURED 2026-12-08, Benchmark-ADOPT burst 4; engine change DEFERRED by the maintainer; done in ba77fd9, see #73)*
 - In the 40-cell quick in-process bench run, YFastTrie / D6 (delete-then-add churn, U 2^20) read
   16 B per 512 ops at n 256 (0.03125 B/op, 3 of 3 runs); the same cell read 0 in a one-cell
   process and in the spawned `--cell` child.
@@ -641,7 +641,7 @@ by file sha8). Sources: audit/2026-12-07/TRIAGE.md, opus-5.5_FINDINGS.md, fable-
   decisive.txt, verify-orchestrator.txt); `.handoff/evidence/bench-adopt-3/a-b2-cells-2.txt`;
   `.handoff/PLAN-bench-adopt.md` AD-25, AD-26.
 
-### #73 -- A field's boxing reading is a per-class, per-lifetime, per-engine fact: the `_u` guard research *(MEASURED 2026-12-09 / 2026-12-10, Box-free guard research burst; E-c RULED 2026-12-10, engine change not yet made)*
+### #73 -- A field's boxing reading is a per-class, per-lifetime, per-engine fact: the `_u` guard research *(MEASURED 2026-12-09 / 2026-12-10, Box-free guard research burst; E-c RULED 2026-12-10; LANDED 2026-12-26, ba77fd9, LogLogN.js 79cbbcd1)*
 - Every `_u` KEY guard of all five classes (has / add / delete / successor / predecessor; 25
   methods) allocates one HeapNumber per `_u` load while the method runs without optimized code AND
   an instance of that class holding a non-Smi universe is ALIVE: 16 B on node v26.8.2 (32-bit Smi),
@@ -683,9 +683,26 @@ by file sha8). Sources: audit/2026-12-07/TRIAGE.md, opus-5.5_FINDINGS.md, fable-
 - Rule (Law 14, Law 8): an allocation probe pins the tier and checks it against a same-child
   calibration dummy, keeps the polluter alive for the whole reading, and names the engine's Smi
   width.
+- Landed (ba77fd9, 2026-12-26): E-c in the key guards of all five classes, ADR 0011, held by
+  test/BoxFreeBcall.test.js (B/call) and test/BoxFreeParity.test.js (parity). Known limits of the B/call
+  gate: a box inside `fmix32` can be missed, as can one in a helper at Maglev; one key and one path per
+  method; TurboFan is not measured.
 - Sources: `.handoff/research/boxfree/` (INTAKE-2026-12-10.md, PROGRESS.md R0..R4, Q-BF-3,
   `r0*.txt`, r1.txt, r2-out/, `r3-*.txt`, `r4*.txt`, q3/, review-proposal.md,
   review-proposal-r2-r3.md); `.handoff/PROPOSAL-boxfree-guard.md`.
+
+### #75 -- A meter pinned the measured methods but not everything its window runs *(FIXED 2026-12-25, box-free G2, before ba77fd9; G2-P3, G2-P4)*
+- Node's `getHeapSpaceStatistics`, unpinned, went to Maglev at about the 27th `win()` and its own cost
+  dropped 2872 -> 1832 B for good; census pass 1 stopped with `add empty VOID` on 33 of 34 children.
+- The library helpers the methods call were unpinned too: with a box put in `_slot`, the YFastTrie
+  interp and spark children still read CLEAN, 5 of 5 runs each, while the true cost was 80 B/call.
+- Both are now pinned (G2-P3, G2-P4). Limits that stay (G2-A13): a box in `fmix32` can be hidden, as can
+  one in a helper at Maglev; one key and one path per method.
+- Rule (Law 14, Law 1): pin EVERY function a measured window runs (methods, helpers, the meter, node
+  builtins written in JS), or name the unpinned one as a known limit.
+- Sources: `.handoff/evidence/boxfree-impl/g2/meter-step/out.txt`; HISTORY.md (box-free G2 gate run:
+  items 6 and 8); `.handoff/evidence/boxfree-impl/reviews/review-g2b1-r1.md`, `review-g2b1-r2.md`;
+  `.handoff/PLAN-boxfree-g2.md` G2-A1, G2-A13.
 
 ---
 
@@ -828,3 +845,26 @@ by file sha8). Sources: audit/2026-12-07/TRIAGE.md, opus-5.5_FINDINGS.md, fable-
 - Sources: `.handoff/evidence/bench-adopt-7/u1-review.md` (r1 B1);
   `.handoff/evidence/bench-adopt-8/u1-review.md` (r1 nits, r2 C1-C7b);
   `.handoff/PLAN-bench-adopt.md` AD-29 (2), AD-31.
+
+### #74 -- A pins sweep for a main-file edit listed only bytecode and size pins *(FOUND 2026-12-10, box-free guard burst; re-cut in ba77fd9)*
+- The planner's pins sweep covered bytecode / size pins only. It, the plan, two full plan reviews (r1, r2)
+  and two delta re-reviews (r3, r4) missed two source-TEXT pins (region sha / bytes in
+  test/vectors/parity.json and parity-prefix.json).
+- B1's stop rule ("any other red: STOP") caught them as 2 unplanned reds (Parity, ParityPrefix).
+- The same class one level out: two doc sentences that the re-cut made false (README.md:660,
+  llms.txt:457-458 at the time).
+- Rule (Law 10, Law 9): a pins sweep for an edit to the main file lists every test that hashes, slices or
+  byte-counts the main file's text, and every doc sentence that cites those pins.
+- Sources: `.handoff/research/boxfree/plan/pins-sweep.md`, `pins-sweep-text.md`;
+  `.handoff/PLAN-boxfree-guard.md` A23..A27, C-16, C-21;
+  `.handoff/evidence/boxfree-impl/b1-1b-reds.txt`; HISTORY.md BF-16.
+
+### #76 -- A plan missed a test that pinned the sentence it wanted to edit *(FOUND 2026-12-25, box-free G3; fixed before ba77fd9)*
+- The G3 plan cited test/Bench.test.mjs:165-176 (rendered strings only checked non-empty) and missed that
+  Bench.test.mjs:1583 pins Report.mjs's D6 sentence. The edit was narrowed to the parenthesis after it.
+- A line re-cite in benchmark/Matrix.mjs left the file's own "every cite is as of build X" header
+  (:24-25) false; a cite sweep found it, and it was reworded.
+- Rule (Law 9): before editing a string or a cite, grep the tests for its text and the file for its
+  own provenance header.
+- Sources: `.handoff/PLAN-boxfree-g3.md` O-A, G3-A1, G3-A3; test/Bench.test.mjs:1583;
+  benchmark/Matrix.mjs:24-25; `.handoff/evidence/boxfree-impl/g3/sweep-cites.md`.

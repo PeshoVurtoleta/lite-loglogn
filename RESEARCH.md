@@ -2061,7 +2061,7 @@ Verdict. Both logs end `RESULT B' NOT FASTER (6/6 conclusive, 0 FASTER; ...)`. W
 
 What this does not show. One CPU (Apple M4 Pro), one Node / V8, two runs; it answers R-3 for the `_lbArr` calls in add / delete only. It does not show that branchy loses on another CPU or at another site, and it is not a law about branchy vs branchless search; a branch-prediction finding does not transfer by assumption (LEDGER #53). The WITHIN words say the harness could not separate B' from B on those lanes, not that they are equal. Recorded in LEDGER #59.
 
-## 23. Box-free bound guard -- the `_u` key guard boxes per class, per lifetime, per engine (research, 2026-12-09 / 10) -- E-c RULED
+## 23. Box-free bound guard -- the `_u` key guard boxes per class, per lifetime, per engine (research, 2026-12-09 / 10) -- E-c RULED; LANDED ba77fd9
 
 Question (ROADMAP "# Box-free bound guard", LEDGER #69): which change to `x >= this._u` makes the key guard allocate
 nothing at any tier for every accepted universe, at what hot-body byte cost.
@@ -2097,6 +2097,8 @@ unless marked):
 Decision: RULED 2026-12-10 (maintainer, every Q-BF recommended): E-c with the `_lo` cap 2^30 - 1, every `_u` key guard
 of all five classes in one unit, a spawned natives gate per class in `npm test`, one JSDoc / ADR sentence with no
 number, a patch release. `.handoff/PROPOSAL-boxfree-guard.md` section 0.
+Landed in ba77fd9 (2026-12-26). The gate as built measures the interpreter, Sparkplug and Maglev; TurboFan is not
+measured (ROADMAP "AS BUILT").
 Evidence: `.handoff/research/boxfree/PROGRESS.md` (R0..R4, Q-BF-3) and its raw outputs; LEDGER #73.
 
 ---
@@ -2111,8 +2113,8 @@ Nothing here is a PROPOSAL and no source file changed. KN1 is checked against a 
 formulas were only read.
 
 - **LEAD KN1: `RoaringSet.runOptimize()` converts a bitmap to runs one BIT at a time.** In each word that is neither 0
-  nor all ones it tests all 32 positions (`for (let b = 0; b < 32; b++)`, LogLogN.js:3249 at 176e8de; :3254 in the
-  Box-free working tree). The run COUNT just above it is already word-parallel
+  nor all ones it tests all 32 positions (`for (let b = 0; b < 32; b++)`, LogLogN.js:3249 at 176e8de; :3254 at
+  ba77fd9). The run COUNT just above it is already word-parallel
   (`popcnt32(v & ~((v << 1) | (prev >>> 31)))`).
   - Form: `e = v ^ ((v << 1) | carry)` has a 1 at each run start and at each first 0 after a run. Walk it with
     `e & -e` and `e &= e - 1`; starts and ends alternate, and `carry` (is a run open?) crosses the word boundary.
@@ -2140,6 +2142,8 @@ formulas were only read.
     with bit 31 set, and (by reading, not isolated) 16 B more when the bit loop computes `v >>> 0` on such a word. The
     README allocation table ("0 B (cold; no new buffer ...)") and the method's "Allocates nothing" comment do not say
     so. Not measured on the shipped method, nor on its run-count loop, which reads the same words.
+    (ba77fd9 corrected README.md and LogLogN.d.ts; the method's comment in LogLogN.js, above runOptimize, waits
+    for the KN1 unit, G3-R1.)
   - Traps: `| 0` after a Uint32Array load is NOT enough in the interpreter (the load boxes first; LEDGER #20's `| 0`
     fix does not cover this). Read through an Int32Array view of the same buffer, and avoid `-e` and `e - 1` at
     e = -2^31 (both leave the 32-bit Smi range). The 0 B column holds for 32-bit Smis only: a pointer-compressed engine

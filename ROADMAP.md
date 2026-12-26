@@ -355,7 +355,7 @@ StratifiedBitset (v0.2.0)  <-- headline; brings up witness (both sweeps) + tortu
               <-- done 2026-12-09 (repo-only, no version bump; LogLogN.js byte-identical)
                  |
                  v
-        Box-free bound guard (engine unit)  <-- landing (E-c RULED; G1 engine, G2 gate and G3 docs go in one commit, O-4; G2's gate green 2026-12-25)
+        Box-free bound guard (engine unit)  <-- done 2026-12-26 (ba77fd9; no release yet; E-c RULED; G1 engine, G2 gate and G3 docs in one commit, O-4)
                  |
                  v
         FusionTree spike S0-S2 (magic or wall, one research session; .handoff/research/fusion/)  <-- RAN early
@@ -888,8 +888,8 @@ status: done (2026-12-09; repo-only. Landed: framework + matrix, memory kernel, 
         key-distribution axis in 8e2c512; the A6 rows over the three distributions and the closing
         docs in 522d690 and 2d0df59. `npm test` MEASURED on 2d0df59 (2026-12-09, Node v26.8.2):
         tests 1543, pass 1542, fail 0, cancelled 0, skipped 1; `npm pack --dry-run` 7 entries, 0
-        under benchmark/. With the export pin (test/Bench.test.mjs 126 -> 128 tests) the total is
-        EXPECTED to be 1545 tests, 1544 pass, 0 fail, 1 skipped (1543 + 2; derived, not yet run).
+        under benchmark/. With the export pin (test/Bench.test.mjs 126 -> 128 tests) the total
+        is 1545 tests, 1544 pass, 0 fail, 1 skipped (MEASURED on bd9864a, 2026-12-09, Node v26.8.2).
         qa's two formerly UNGATED rows, A6 (the distribution clause) and A8 (the static
         half), are gated and re-read as PASS on 2026-12-09; qa's third finding, the "no new export"
         rule of the makeChurn axis (qa F-3), is now pinned by the `A6 U6` rows (BA-49). The REPORTED
@@ -898,7 +898,7 @@ status: done (2026-12-09; repo-only. Landed: framework + matrix, memory kernel, 
         throughout (sha256/16 8b8072bd901d29e9), `files[]` unchanged. The plan text below is the
         ORIGINAL brief: as built, only Harness.mjs and Template.mjs are byte-identical copies
         (CHANGELOG [Unreleased] says the same). Engine follow-up: "Box-free bound
-        guard", below)
+        guard", below; done 2026-12-26, ba77fd9)
 gc_maxMajor: 0
 gc_maxPauseMs: 4
 alloc_bytes_per_op: 0
@@ -967,7 +967,7 @@ DONE WHEN
 ---
 package: "@zakkster/lite-loglogn"
 version_target: "patch (Q-BF-7 (a))"
-status: "landing (G1 + G2 + G3 in one commit, O-4; G2's B/call gate green, and red on the pre-guard build, 2026-12-25)"
+status: "done 2026-12-26 (ba77fd9: G1 + G2 + G3 in one commit, O-4); not released"
 gc_maxMajor: 0
 gc_maxPauseMs: 4
 alloc_bytes_per_op: 0
@@ -1012,7 +1012,7 @@ ASSERTIONS (owed by this unit; each "must")
   - A gate that fails on the old code: an in-process allocation read taken after a HeapNumber-
     universe instance exists (tier checked, or no verdict: LEDGER Law 14).
   - Parity against a FROZEN copy of bd9864a / 8b8072bd (never `git show HEAD:`: after the commit HEAD is the code under test, Law 2; PROPOSAL section 3 B6 (v)).
-  - Commit rule (C-15, O-4 "No commit before G2"): G1 is a working-tree state only. It is not releasable until G2's natives B/call gate is APPROVED and green. No G1 commit at all until then; G1 and G2 commit together.
+  - Commit rule (C-15, O-4 "No commit before G2"): MET, G1, G2 and G3 went in one commit, ba77fd9 (2026-12-26). Before it, G1 was a working-tree state only, not releasable until G2's natives B/call gate was APPROVED and green.
   - `npm run torture` unchanged.
   - Every bytecode / inlining pin re-counted (Law 3).
   - The bench's one-cell-per-process rule must stay, whatever the engine does.
@@ -1516,5 +1516,18 @@ Rules if this is ever picked up:
   an Apple M1 VM (1.617 / 1.433), vs 1.489 / 1.482 on the M4 Pro; read-only branchless stays FASTER
   (0.326..0.431 on x86). One run per OS.
 - LiteBisect's speed evidence covers n <= 65,536 Float64 (powers of two); larger arrays are unmeasured.
+
+---
+
+## Knuth TAOCP 4A intake: LEAD KN1 (note added 2026-12-14 from the lite-fastbit32 orchestrator; a LEAD, not a plan)
+
+RESEARCH.md section 24. StratifiedBitset, vEBTree and the array-container search: nothing to add.
+
+- **KN1 (engine candidate, cold path): `RoaringSet.runOptimize()` bitmap -> runs by run edges** instead of testing 32
+  bits per partly filled word. At most 4,094 steps per container (one per run edge,
+  at <= 2,047 runs), against 32 tests per partly filled word (up to 65,536 per container). Same output, no API change.
+  Gates and traps are in RESEARCH 24. Sequencing: the Box-free guard unit (same main file) landed
+  (ba77fd9); KN1 follows the patch release (maintainer, 2026-12-25). Planner pass first; the kill rule is in
+  RESEARCH 24.
 
 MIT (c) Zahary Shinikchiev

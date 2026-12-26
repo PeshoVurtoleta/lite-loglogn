@@ -35,8 +35,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `test/BenchWitness.test.js` (60) run inside `npm test` (DETERMINISTIC tier). `npm test` MEASURED
   on commit 2d0df59 (2026-12-09, Node v26.8.2): tests 1543, pass 1542, fail 0, cancelled 0,
   skipped 1. With the export pin (126 -> 128) and the box-free guard unit the total is 1624 tests,
-  1623 pass, 0 fail, 1 skipped (2026-12-25, Node v26.8.2, summed over 8 runs that split the 67
-  files; not one `npm test` run). `test/Bench.test.mjs`
+  1623 pass, 0 fail, 1 skipped (one full parallel `npm test` run, 2026-12-25, Node v26.8.2, exit 0,
+  host PRELIMINARY, load1 6.51 at the start vs baseline 1.34). `test/Bench.test.mjs`
   gates the verbatim pins, the matrix, determinism, space-with-speed (D1 bytes ===
   construct().byteLength === D3 peakBackingBytes), the D6 allocation verdict on five spawned
   one-cell `--expose-gc` children, retention churn over the three churn key distributions (plan

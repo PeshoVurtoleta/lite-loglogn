@@ -451,7 +451,7 @@ measurements" below (REPORTED, gates nothing).
 ## Gates and measurements (tiered)
 
 - DETERMINISTIC (npm test = 1624 tests, 1623 pass, 1 skipped (the opt-in DEEP small-scope run), 0 fail,
-  summed over 8 runs that split its 67 files, 2026-12-25, Node v26.8.2, every run exit 0, host PRELIMINARY, load1 3.22 -> 12.91 vs baseline 1.34; also npm run verify = test + test:types + torture + test:perf + gates:bytecode + test:liteutils): exact counts (words for
+  one full parallel run, 2026-12-25, Node v26.8.2, exit 0, host PRELIMINARY, load1 6.51 at the start vs baseline 1.34; also npm run verify = test + test:types + torture + test:perf + gates:bytecode + test:liteutils): exact counts (words for
   StratifiedBitset and vEBTree, level-table touches for XFastTrie, touches + bucket reads + word moves for YFastTrie), seeded oracle fuzz,
   sibling oracles (lite-o1 BitSet / EliasFano, lite-logn Scapegoat + SortedArray;
   0 divergences), space pins, tier parity, bytecode-size gates, byte pins of

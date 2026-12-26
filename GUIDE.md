@@ -80,7 +80,7 @@ START -- what do you need on a BOUNDED integer universe?
   max read Lc, Lc = levels = 4 at U = 2^16 and 2^20, 5 at 2^24, 6 at 2^28, 7 at 2^32).
 - You want `undefined` for "absent" (never -1, never null) and a bad key that
   touches nothing.
-- You want 0 B/op hot paths (DETERMINISTIC: torture T0, 2,000,000 ops at U = 2^20 ->
+- You want 0 B/op hot paths in optimized code (DETERMINISTIC: torture T0, 2,000,000 ops at U = 2^20 ->
   0 B/op, gc major 0 / minor 0).
 - Your universe is large and the set is dense or clustered enough that O(U/w)
   bits is acceptable.
@@ -183,7 +183,7 @@ START -- what do you need on a BOUNDED integer universe?
   DETERMINISTIC, pinned by `test/VebVectors.test.js` and
   `test/VebFuzz.test.js` against an independent oracle).
 - O(1) `min` / `max` (the root header holds both).
-- 0 B/op hot paths (DETERMINISTIC: torture V1, 2,000,000 mixed ops at U = 2^16 ->
+- 0 B/op hot paths in optimized code (DETERMINISTIC: torture V1, 2,000,000 mixed ops at U = 2^16 ->
   0 B/op, transient 0.000 B/op, gc major 0 / minor 0; QUIET verify run 2026-11-03,
   load1 1.63 vs baseline 2.21, Node v26.8.2, identical in 3 logged runs, a count gate). On V8 14.6 (Node v26.8.2)
   successor / predecessor are never inlined (traced in both optimizing tiers, Maglev
@@ -250,7 +250,7 @@ START -- what do you need on a BOUNDED integer universe?
   `differenceSize`): nothing is materialized, either layout on either side.
 - An array container carries a 66 B offset table, so `has` searches one 2,048-key window
   instead of the whole array.
-- 0 B/op hot paths for keys < 2^30 (DETERMINISTIC: torture GATE `roaring lanes=93/93
+- 0 B/op hot paths in optimized code for keys < 2^30 (DETERMINISTIC: torture GATE `roaring lanes=93/93
   churn=1/1 ctl=19/19`). A key >= 2^31 returned by `successor` /
   `predecessor` / `min` / `max` can box when the call is not inlined: successor, predecessor,
   add and delete are over the 460 B inlining limit (has 455 B, min / max 56 B are

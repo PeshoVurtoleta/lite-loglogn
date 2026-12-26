@@ -464,7 +464,8 @@ export class RoaringSet {
      * container, so under pool pressure it can succeed where the equivalent add loop would throw
      * part-way; and because the precount follows the write order, a range can throw where its final
      * state would fit. A bad bound throws RangeError with nothing touched.
-     * Allocates nothing for bounds < 2^30; a bound >= 2^31 boxes at a non-inlined call site (as has). Returns this.
+     * In optimized code allocates nothing for bounds < 2^30; a bound >= 2^31 boxes at a non-inlined
+     * call site (as has). Returns this.
      */
     addRange(lo: number, hi: number): this;
     /**
@@ -499,8 +500,8 @@ export class RoaringSet {
     /**
      * Counting set ops, cold, O(chunks both sets hold). `other` must be a RoaringSet of the same
      * universe (either layout, a direct x paged pair included; any pageBits): otherwise
-     * TypeError (not a RoaringSet) or RangeError (universe mismatch). Allocate nothing for counts < 2^30;
-     * a count >= 2^31 on Node (>= 2^30 pointer-compressed) returns boxed (EXPECTED, not measured).
+     * TypeError (not a RoaringSet) or RangeError (universe mismatch). In optimized code allocate nothing for
+     * counts < 2^30; a count >= 2^31 on Node (>= 2^30 pointer-compressed) returns boxed (EXPECTED, not measured).
      * Neither set changes.
      */
     intersects(other: RoaringSet): boolean;

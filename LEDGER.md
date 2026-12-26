@@ -461,7 +461,7 @@ by file sha8). Sources: audit/2026-12-07/TRIAGE.md, opus-5.5_FINDINGS.md, fable-
 
 ### Pre-release audit 2026-12-26
 
-### #77 -- A claim over a range was gated far from its end point *(FOUND 2026-12-26, pre-release audit, both auditors; T1, MEDIUM; fix ruled before the patch release)*
+### #77 -- A claim over a range was gated far from its end point *(FOUND 2026-12-26, pre-release audit, both auditors; T1, MEDIUM; FIXED 2026-12-26)*
 - The claim is "the key guard loads no non-Smi field for in-range keys below 2^30". The B/call gate measured keys 5, 9 and
   777 on U = 2^20; the last key the claim covers, x === `_lo`, had no row.
 - Mutant: `x > this._lo` -> `x >= this._lo` in 5 of the 25 guards (vEBTree delete / successor / predecessor, RoaringSet successor /
@@ -469,6 +469,8 @@ by file sha8). Sources: audit/2026-12-07/TRIAGE.md, opus-5.5_FINDINGS.md, fable-
   sizes, and passes all 1,624 `npm test` tests (run by group, 1 skipped), `gates:bytecode` and torture. With all 25 guards
   changed the B/call gate still passes 51 / 51.
 - The claim is true: both auditors measured 0 B for the guard at x === `_lo` on the engine 79cbbcd1.
+- FIXED 2026-12-26: `test/BoxFreeBcall.test.js` has a second row per method at x === `_lo` (16.00 pinned on the StratifiedBitset and
+  RoaringSet `successor` rows at interpreter and Sparkplug, else 0.00) and a must-fail copy with all 25 guards `x >= this._lo`.
 - Rule (Law 1): a claim over a range gets a row at each end of the range; the off-by-one of each comparison is a named mutant.
 - Sources: audit/2026-12-26/TRIAGE.md T1; fable-5.2_FINDINGS.md (fable-5.2-1); opus-5.6_FINDINGS.md (opus-5.6-3);
   audit/2026-12-26/triage/logs/ (repro.log, m1b-paged.log, m1b-mutants.log).
@@ -477,7 +479,7 @@ by file sha8). Sources: audit/2026-12-07/TRIAGE.md, opus-5.5_FINDINGS.md, fable-
 - `LogLogN.d.ts` and ADR 0011 said "unoptimized code on a 31-bit-Smi engine may still allocate elsewhere". Node (32-bit Smi) does too: an
   unoptimized read of a `Uint32Array` word >= 2^31 boxes a 16 B HeapNumber, 16 or 32 B per call measured (a StratifiedBitset word with bit 31 set, the empty vEBTree header,
   a RoaringSet bitmap word); the 0.7.0 engine reads the same.
-- The B/call gate reads 0.00 on all 75 rows because its four keys {5, 9, 1000, 70000} never put such a word on a measured path: a zero
+- At the audit the B/call gate read 0.00 on all 75 rows because its four keys {5, 9, 1000, 70000} never put such a word on a measured path: a zero
   from a path that never reads the trigger says nothing about the trigger.
 - The older "hot methods allocate 0 bytes" sentences had the same hole; only `runOptimize` had been corrected. README, llms.txt and
   `LogLogN.d.ts` now say "in optimized code"; the comments in LogLogN.js wait for the next engine edit.
@@ -494,10 +496,11 @@ by file sha8). Sources: audit/2026-12-07/TRIAGE.md, opus-5.5_FINDINGS.md, fable-
   must land on the slow, checking side.
 - Sources: audit/2026-12-26/TRIAGE.md T6 and "Rulings"; fable-5.2_FINDINGS.md (fable-5.2-4); audit/2026-12-26/triage/logs/repro.log.
 
-### #80 -- A child wrote an end-of-run protocol that its judge never read *(FOUND 2026-12-26, pre-release audit, Opus 5.6; T4, LOW; fix ruled before the patch release)*
+### #80 -- A child wrote an end-of-run protocol that its judge never read *(FOUND 2026-12-26, pre-release audit, Opus 5.6; T4, LOW; FIXED 2026-12-26)*
 - `test/helpers/bcallChild.mjs` keeps exit code 3 until its END line is printed. `test/BoxFreeBcall.test.js` reads neither: with a throw
   added before END, every real child dies after its rows and 51 / 51 tests pass.
 - Fable 5.2 saw the same gap and did not report it as a finding, because it found no reading that the gap hides today.
+- FIXED 2026-12-26: the judge requires exit code 0 and exactly one well-formed END line, each with a must-fail transcript.
 - Rule (Law 1): a child's verdict needs its exit code AND its end marker, with a must-fail fake for each; a protocol nobody reads is a comment.
 - Sources: audit/2026-12-26/TRIAGE.md T4; opus-5.6_FINDINGS.md (opus-5.6-4); fable-5.2_FINDINGS.md "Not reproduced".
 
@@ -729,7 +732,7 @@ by file sha8). Sources: audit/2026-12-07/TRIAGE.md, opus-5.5_FINDINGS.md, fable-
 - Landed (ba77fd9, 2026-12-26): E-c in the key guards of all five classes, ADR 0011, held by
   test/BoxFreeBcall.test.js (B/call) and test/BoxFreeParity.test.js (parity). Known limits of the B/call
   gate: a box inside `fmix32` can be missed, as can one in a helper at Maglev; one key and one path per
-  method; TurboFan is not measured.
+  method (two keys since the 2026-12-26 gate fix, #77); TurboFan is not measured.
 - Sources: `.handoff/research/boxfree/` (INTAKE-2026-12-10.md, PROGRESS.md R0..R4, Q-BF-3,
   `r0*.txt`, r1.txt, r2-out/, `r3-*.txt`, `r4*.txt`, q3/, review-proposal.md,
   review-proposal-r2-r3.md); `.handoff/PROPOSAL-boxfree-guard.md`.
@@ -740,7 +743,7 @@ by file sha8). Sources: audit/2026-12-07/TRIAGE.md, opus-5.5_FINDINGS.md, fable-
 - The library helpers the methods call were unpinned too: with a box put in `_slot`, the YFastTrie
   interp and spark children still read CLEAN, 5 of 5 runs each, while the true cost was 80 B/call.
 - Both are now pinned (G2-P3, G2-P4). Limits that stay (G2-A13): a box in `fmix32` can be hidden, as can
-  one in a helper at Maglev; one key and one path per method.
+  one in a helper at Maglev; one key and one path per method (two keys since the 2026-12-26 gate fix, #77).
 - Rule (Law 14, Law 1): pin EVERY function a measured window runs (methods, helpers, the meter, node
   builtins written in JS), or name the unpinned one as a known limit.
 - Sources: `.handoff/evidence/boxfree-impl/g2/meter-step/out.txt`; HISTORY.md (box-free G2 gate run:

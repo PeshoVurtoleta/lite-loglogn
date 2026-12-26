@@ -401,7 +401,7 @@ NaN, negative, >= U, null, string, Symbol, BigInt, boxed Number) touches nothing
 delete -> false, successor / predecessor -> undefined, add -> RangeError `[lite-loglogn]
 key must be an integer in [0, U); got ...`. `-0` aliases key 0. A returned key >= 2^31
 (>= 2^30 on a pointer-compressed engine) may box a HeapNumber when the call is not
-inlined. addRange: Allocates nothing for bounds < 2^30; a bound >= 2^31 boxes at a non-inlined call site (as has).
+inlined. addRange: In optimized code allocates nothing for bounds < 2^30; a bound >= 2^31 boxes at a non-inlined call site (as has).
 
 Failure modes (all throw BEFORE any write, set unchanged): container pool exhaustion,
 `[lite-loglogn] RoaringSet small/large container pool exhausted (capacity N); increase
@@ -450,13 +450,20 @@ measurements" below (REPORTED, gates nothing).
 
 ## Gates and measurements (tiered)
 
-- DETERMINISTIC (npm test = 1624 tests, 1623 pass, 1 skipped (the opt-in DEEP small-scope run), 0 fail,
-  one full parallel run, 2026-12-25, Node v26.8.2, exit 0, host PRELIMINARY, load1 6.51 at the start vs baseline 1.34; also npm run verify = test + test:types + torture + test:perf + gates:bytecode + test:liteutils): exact counts (words for
+- DETERMINISTIC (npm test = 1638 tests, 1637 pass, 1 skipped (the opt-in DEEP small-scope run), 0 fail,
+  a derived total: the full parallel run of 2026-12-25 (1624 / 1623 / 1 skipped, exit 0, Node v26.8.2, host
+  PRELIMINARY, load1 6.51 at the start vs baseline 1.34) plus the 14 tests the B/call gate gained on
+  2026-12-26 (its file alone: 65 / 65); also npm run verify = test + test:types + torture + test:perf + gates:bytecode + test:liteutils): exact counts (words for
   StratifiedBitset and vEBTree, level-table touches for XFastTrie, touches + bucket reads + word moves for YFastTrie), seeded oracle fuzz,
   sibling oracles (lite-o1 BitSet / EliasFano, lite-logn Scapegoat + SortedArray;
   0 divergences), space pins, tier parity, bytecode-size gates, byte pins of
   the StratifiedBitset, XFastTrie and YFastTrie regions (the box-free key guard build, sha256 79cbbcd1..., no longer the 0.2.0 / 0.4.1 bytes),
-  and the key-guard B/call gate (test/BoxFreeBcall.test.js: interpreter, Sparkplug and Maglev, one key and one path per method; TurboFan not measured).
+  and the key-guard B/call gate (test/BoxFreeBcall.test.js: interpreter, Sparkplug and Maglev, a key below _lo and x === _lo;
+  0.00 B/call except successor of StratifiedBitset and RoaringSet at x === _lo in the interpreter and Sparkplug, pinned at 16.00
+  with a HeapNumber universe alive. Limits: one path per key and method (real inserts, removals, container kinds, paged layout
+  not measured), x === 2^30 - 1 on U > 2^30 and Uint32Array words >= 2^31 not measured, a box in fmix32 or in a helper at
+  Maglev can be missed, a >= slip shows at interpreter and Sparkplug only, red on an engine without 32-bit Smis and 16 B boxes,
+  TurboFan not measured).
   `npm run torture`: T0 2,000,000 ops at U = 2^20 -> 0 B/op, gc major 0 / minor 0;
   XFastTrie lanes X0-X4 (QUIET verify run 2026-10-22, load1 1.32, baseline
   2.21, 12 cores, Node v26.8.2, 1 run): 2,000,000 ops at U = 2^20 and U = 2^30

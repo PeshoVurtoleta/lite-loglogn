@@ -1035,6 +1035,8 @@ AS BUILT (2026-12-25): the gate measures interpreter, Sparkplug and Maglev. Turb
   "at any tier" rests there on the short-circuit: for a key below `_lo` neither the key guard nor
   `successor`'s own bound check loads `_u`. At x === `_lo` the StratifiedBitset and RoaringSet
   `successor` check does.
+  Gate fix (2026-12-26, LEDGER #77 / #80): the gate also measures x === `_lo`, pins that 16.00, fails a
+  `x >= this._lo` slip and judges the child's exit code and END line (65 tests).
 ```
 
 ### Tier 2 -- queued, one per session (RESEARCH.md section 4, Tier 2)

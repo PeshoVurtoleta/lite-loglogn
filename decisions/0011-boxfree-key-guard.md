@@ -45,8 +45,13 @@ Elsewhere, on Node: unoptimized code boxes a `Uint32Array` word >= 2^31 when it 
   HeapNumber.
 - At x === `_lo`, by the StratifiedBitset and RoaringSet `successor` bound check, though not by the
   key guard (measured 2026-12-26, Node v26.8.2, interpreter and Sparkplug, a
-  HeapNumber universe alive: 16 B/call, 32 before the guard; 0 with none alive; no gate).
-- By the set operations and `addRange`: out of scope, not measured.
+  HeapNumber universe alive: 16 B/call, 32 before the guard; 0 with none alive). Gated since the
+  gate fix of 2026-12-26: `test/BoxFreeBcall.test.js` requires exactly 16.00 on those rows with such a
+  universe alive; the 0 with none alive is held by one control, on StratifiedBitset in
+  the interpreter.
+- By the set operations and `addRange`: out of scope, no gate. The pre-release audit took two single
+  readings (2026-12-26, unoptimized, REPORTED): `intersectionSize` 48 B with HeapNumber universes alive,
+  16 B without; a no-op `addRange` 16 B with, 0 without. Real sizes are not measured.
 
 ## Alternatives refused
 
@@ -91,21 +96,34 @@ cost is plausible and not resolved at this n. No other class or method was timed
 - Byte pins: both parity vectors were re-cut to sha256 79cbbcd1.... Four region pins:
   StratifiedBitset dbdfe7bf... (`parity.json`); the pre-vEB prefix ea149e31..., XFastTrie 67284d04...
   and YFastTrie fcc9988d... (`parity-prefix.json`).
-- Allocation: `test/BoxFreeBcall.test.js` (51 tests, spawned children) reads 0.00 B/call on all 75 rows
-  (5 classes x 5 methods x interpreter, Sparkplug, Maglev), with two same-class HeapNumber universes
-  alive (Node v26.8.2, 2026-12-25).
-- Revert: with the pre-guard build in place of `LogLogN.js`, 15 of the 51 tests fail, with 80 named
-  problems.
+- Allocation: `test/BoxFreeBcall.test.js` (65 tests, spawned children), with two same-class HeapNumber
+  universes alive (Node v26.8.2, V8 14.6, arm64, no pointer compression, 2026-12-26, host PRELIMINARY).
+  Each child measures two keys per method, one below `_lo` and x === `_lo` (U - 1; `add` on a second
+  small instance that holds only that key). On this build all 75 rows below `_lo` read 0.00 B/call (5 classes x 5
+  methods x interpreter, Sparkplug, Maglev). At x === `_lo` 71 read 0.00 and 4 read 16.00 (`successor`
+  of StratifiedBitset and RoaringSet, interpreter and Sparkplug), pinned at exactly 16.00.
+- The judge also requires exit code 0, exactly one well-formed END line (each with a must-fail
+  transcript) and a Smi `_lo`.
+- Slip control: a copy of `LogLogN.js` with all 25 guards `x >= this._lo` must fail 5 named rows per
+  class in the interpreter. In place of `LogLogN.js` it fails 15 of the 65 tests; the gate before the
+  fix passed it 51 / 51.
+- Revert: with the pre-guard build in place of `LogLogN.js`, 21 of the 65 tests fail, with 244 named
+  problems (15 `head` tests, 5 slip controls, 1 control on this build).
 
 ## Limits of the gate
 
 - L1: a box inside the module-private `fmix32` can be missed.
 - L2: at Maglev the helpers are not pinned, so a helper that boxes only until V8 optimizes it can be
   missed there.
-- L3: one key and one path per method. Real inserts, real removals and RoaringSet's container kinds
-  are not measured.
-- TurboFan is not measured. There "at any tier" rests on the short-circuit: for a key below `_lo`
-  neither the key guard nor `successor`'s own bound check loads `_u`.
+- L3: two keys per method (one below `_lo`, one at `_lo`), one path each. Not measured: real inserts
+  and removals; RoaringSet's array, bitmap, run (large or small slot) and FULL chunks; its paged layout.
+- L4: x === 2^30 - 1 on U > 2^30 is not measured; only the `_lo` value is checked.
+- L5: no measured call reads a `Uint32Array` word >= 2^31 (the states hold some, for example
+  StratifiedBitset's level-1 word 0), so the rows say nothing about such words.
+- L6: TurboFan is not measured. There "at any tier" rests on the short-circuit: for a key below `_lo`
+  neither the key guard nor `successor`'s own bound check loads `_u`. A `>=` slip shows at interpreter
+  and Sparkplug only, not at Maglev.
+- L7: an engine without 32-bit Smis and 16 B boxes is red, not judged.
 
 ## Supersedes (figures only; the older records are unchanged)
 

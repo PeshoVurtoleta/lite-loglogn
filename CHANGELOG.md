@@ -34,9 +34,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Tests.** `test/Bench.test.mjs` (128 tests), `test/BenchMemory.test.js` (35) and
   `test/BenchWitness.test.js` (60) run inside `npm test` (DETERMINISTIC tier). `npm test` MEASURED
   on commit 2d0df59 (2026-12-09, Node v26.8.2): tests 1543, pass 1542, fail 0, cancelled 0,
-  skipped 1. With the export pin (126 -> 128) and the box-free guard unit the total is 1624 tests,
-  1623 pass, 0 fail, 1 skipped (one full parallel `npm test` run, 2026-12-25, Node v26.8.2, exit 0,
-  host PRELIMINARY, load1 6.51 at the start vs baseline 1.34). `test/Bench.test.mjs`
+  skipped 1. With the export pin (126 -> 128), the box-free guard unit and the B/call gate fix the total
+  is 1638 tests, 1637 pass, 0 fail, 1 skipped, derived: the full parallel `npm test` run of 2026-12-25
+  (1624 / 1623 / 1 skipped, exit 0, Node v26.8.2, host PRELIMINARY, load1 6.51 at the start vs baseline
+  1.34) plus the 14 tests the B/call gate gained on 2026-12-26 (its file alone: 65 / 65). `test/Bench.test.mjs`
   gates the verbatim pins, the matrix, determinism, space-with-speed (D1 bytes ===
   construct().byteLength === D3 peakBackingBytes), the D6 allocation verdict on five spawned
   one-cell `--expose-gc` children, retention churn over the three churn key distributions (plan
@@ -47,17 +48,28 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   one cell, which is what `npm run bench` spawns; see LEDGER #69 for why (the `_u` key guard of
   `XFastTrie.add` / `delete`). The engine follow-up, the box-free key guard, is under Changed below; it is not
   part of this program.
-- **Box-free B/call gate (dev-only, DETERMINISTIC, in `npm test`).** `test/BoxFreeBcall.test.js` (51 tests) with
+- **Box-free B/call gate (dev-only, DETERMINISTIC, in `npm test`).** `test/BoxFreeBcall.test.js` (65 tests) with
   `test/helpers/bcallChild.mjs` and `test/fakes/bcall-fake.mjs`. One spawned child per build x class x tier reads the
-  new-space bytes per call of `has`, `add`, `delete`, `successor` and `predecessor` on keys below `_lo`, while two instances
-  of the same class with a HeapNumber `_u` (U = 2^32 and a run-time 2^12) are alive. The tier (interpreter, Sparkplug, Maglev)
-  is pinned and checked against a dummy function in the same child; a tier that does not match is a FAIL. On Node v26.8.2
-  (V8 14.6, arm64, no pointer compression, 2026-12-25) this build reads 0.00 B/call on all 75 rows (5 classes x 5 methods x
-  3 tiers). The pre-guard build (sha256 8b8072bd...) reads 16.00 B/call on 46 of its 50 interpreter and Sparkplug rows, 32.00
-  on the other 4 (`successor` of StratifiedBitset and RoaringSet), and 0.00 on its 25 Maglev rows. With that build in place of
-  `LogLogN.js`, 15 of the 51 tests fail, with 80 named problems. Known limits: one key and one path per method (real inserts,
-  real removals and RoaringSet's container kinds are not measured); a box inside the module-private `fmix32` can be missed;
-  at Maglev the helpers are not pinned, so a helper that boxes only until V8 optimizes it can be missed there; TurboFan is not
+  new-space bytes per call of `has`, `add`, `delete`, `successor` and `predecessor` on a key below `_lo` and on
+  x === `_lo` (U - 1; `add` on a second small instance that holds only that key), while two instances of the same class
+  with a HeapNumber `_u` (U = 2^32 and a run-time 2^12) are alive. The tier (interpreter, Sparkplug, Maglev) is pinned
+  and checked against a dummy function in the same child; a tier that does not match is a FAIL. The judge also requires
+  exit code 0, exactly one well-formed END line and a Smi `_lo`. On Node v26.8.2 (V8 14.6, arm64, no pointer
+  compression, 2026-12-26, host PRELIMINARY; counts, no timing) this build reads 0.00 B/call on all 75 rows below `_lo`
+  (5 classes x 5 methods x 3 tiers). At x === `_lo` 71 of 75 rows read 0.00 and 4 read 16.00 (`successor` of
+  StratifiedBitset and RoaringSet in the interpreter and Sparkplug, whose bound check loads `_u` there); the test
+  requires exactly 16.00, and that 16 B appears only while a same-class instance with a HeapNumber universe is alive
+  (with none it reads 0: a control on StratifiedBitset in the interpreter). The pre-guard build (sha256 8b8072bd...)
+  reads 16.00 B/call on 46 of its 50 interpreter and Sparkplug rows below `_lo`, 32.00 on the other 4 (`successor` of
+  StratifiedBitset and RoaringSet), 0.00 on its 25 Maglev rows, and the same figures at x === `_lo`. With that build in place of
+  `LogLogN.js`, 21 of the 65 tests fail, with 244 named problems (15 `head` tests, 5 slip controls, 1 control on this
+  build). A slip control, a copy of `LogLogN.js` with all 25 guards changed to `x >= this._lo`, must fail 5 named rows
+  per class in the interpreter; in place of `LogLogN.js` it fails 15 of the 65 tests (before this fix the gate passed it
+  51 / 51). Known limits: one path per key and method (real inserts, real removals, RoaringSet's container kinds and its
+  paged layout are not measured); x === 2^30 - 1 on U > 2^30 is not measured, only the `_lo` value is checked; no
+  measured call reads a `Uint32Array` word >= 2^31; a box inside the module-private `fmix32` can be missed; at Maglev
+  the helpers are not pinned, so a helper that boxes only until V8 optimizes it can be missed there; a `>=` slip shows in
+  the interpreter and Sparkplug only; an engine without 32-bit Smis and 16 B boxes is red, not judged; TurboFan is not
   measured, and for it "at any tier" rests on the short-circuit (`x > this._lo && x >= this._u`: for a key below `_lo`
   neither the key guard nor `successor`'s own bound check loads `_u`).
 - **Box-free guard parity tests (dev-only).** `test/BoxFreeParity.test.js` (13 tests) and
@@ -97,6 +109,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   vEBTree, 16 B on RoaringSet (REPORTED: 2026-12-26, Node v26.8.2, no gate; the 0.7.0 engine reads
   the same). The comments in `LogLogN.js` still lack
   the condition. `decisions/0011-boxfree-key-guard.md` no longer limits this to 31-bit-Smi engines.
+  The cold RoaringSet `addRange` (README, `llms.txt`, `LogLogN.d.ts`) and counting set operations (README,
+  `LogLogN.d.ts`), the `package.json` description and `GUIDE.md` now name the same condition.
 
 ## [0.7.0] - 2026-12-07
 

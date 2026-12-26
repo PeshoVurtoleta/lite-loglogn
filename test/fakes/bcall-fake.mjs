@@ -1,4 +1,4 @@
-// Fake B/call child for test/BoxFreeBcall.test.js (plan G2-A5). It prints a canned
+// Fake B/call child for test/BoxFreeBcall.test.js (plans G2-A5, gatefix-1226). It prints a canned
 // transcript in the G2 line format, with the defects the mode names. No natives.
 // argv: <mode> <build> <Class> <tier>
 // Bytes per window (64 calls): EMPTY 2872 and KEY 2872 read 0.00 B/call, CTL and BOX
@@ -24,11 +24,10 @@ const HEAD_OF = {
 };
 const [v8, cal] = HEAD_OF[mode] || ['14.6.202.34', TIER_CAL[tier]];
 const NO_PRE = ['samecal', 'samecalMI', 'samecalMS', 'nocalI', 'nocalS', 'nocalMI',
-    'wrongcal', 'wrongcalS', 'wrongcalM', 'short'];
+    'wrongcal', 'wrongcalS', 'wrongcalM', 'short', 'silent', 'nocal'];
 
-const rows = {};
-for (const m of METHODS) {
-    rows[m] = {
+function clean() {
+    return {
         e: [2872, 2872, 2872, 2872],
         k: [2872, 2872, 2872, 2872],
         c: [3896, 3896, 3896, 3896],
@@ -41,9 +40,17 @@ for (const m of METHODS) {
         res: '512/0',
     };
 }
+const rows = {};
+const lo = {};
+for (const m of METHODS) {
+    rows[m] = clean();
+    lo[m] = clean();
+}
 const { has, add, successor, predecessor } = rows;
 const del = rows.delete;
+let preLo = 'tlo undefined p32lo undefined tloSmi false p32loSmi';
 let preLast = 'false';
+let endTail = 'rows 5 maxrss 50000';
 let order = METHODS;
 
 // Add a trailing x to the last token of a field (the whole token for a list).
@@ -59,6 +66,7 @@ if (mode === 'nearmiss') {
     near(del, 'e', 'k');
     near(successor, 'b', 'st');
     near(predecessor, 'st');
+    endTail += ' x';
 } else if (mode === 'emptyone') {
     has.k = [2872, 4400, 3896, 3896];
     has.e[2] = 3912;
@@ -71,6 +79,10 @@ if (mode === 'nearmiss') {
     successor.e[3] = 3912;
     predecessor.k[2] = 3912; predecessor.k[3] = 3912;
     predecessor.e[0] = 1832;
+    lo.has.k = [2872, 3912, 2872, 3912];
+    lo.add.c = [3896, 4936, 3896, 4936];
+    lo.delete.b = [3896, 4936, 3896, 4936];
+    lo.successor.k = [2872, 3912, 3912, 2872];
 } else if (mode === 'emptytwo') {
     has.e[1] = 3912; has.e[2] = 3912;
     has.k = [3896, 3896, 3896, 3896];
@@ -79,6 +91,8 @@ if (mode === 'nearmiss') {
     add.b = [3912, 3912, 3912, 3912];
     del.res = '256/0';
     successor.res = '512/1';
+    lo.has.e = [2872, 2872, 3912, 3912];
+    lo.add.e = [2872, 3912, 2872, 3912];
 } else if (mode === 'short') {
     has.res = '512/0 x';
     successor.c = ['3896x', 3896, 3896, 3896];
@@ -92,6 +106,9 @@ if (mode === 'nearmiss') {
     del.k = [2888, 2888, 2888, 2888];
     successor.k = [2856, 2856, 2856, 2856];
     predecessor.c = [3896, 3944, 3944, 3944];
+    lo.has.k = [2888, 2888, 2888, 2888];
+    lo.predecessor.k = [2856, 2856, 2856, 2856];
+    endTail = 'rows 4 maxrss 50000';
     order = METHODS.slice().reverse();
 } else if (mode === 'badpre') {
     preLast = 'falsex';
@@ -100,19 +117,32 @@ if (mode === 'nearmiss') {
     near(del, 'smi');
     near(successor, 'boxb');
     near(predecessor, 'res');
+    lo.has.smi = '31';
+    lo.add.boxb = '12';
+    endTail += 'x';
+} else if (mode === 'nocal') {
+    for (const m of METHODS) near(rows[m], 'cal');
+} else if (mode === 'headpre') {
+    preLo = 'tlo 1048574 p32lo 1073741822 tloSmi false p32loSmi';
+} else if (mode === 'lohigh') {
+    has.c = [2872, 2872, 2872, 2872];
+    lo.add.c = [2872, 2872, 2872, 2872];
+    lo.successor.k = [3912, 3912, 3912, 3912];
 }
 
 function line(text) { process.stdout.write(text + '\n'); }
 
-function rowLine(m) {
-    const r = rows[m];
-    return ['ROW', build, cls, tier, m, 'e', String(r.e), 'k', String(r.k), 'c', String(r.c),
+function laneLine(tag, m, r) {
+    return [tag, build, cls, tier, m, 'e', String(r.e), 'k', String(r.k), 'c', String(r.c),
         'b', String(r.b), 'st', r.st, 'cal', r.cal, 'v8', r.v8, 'smi', r.smi, 'boxb', r.boxb,
         'res', r.res].join(' ');
 }
+const rowLine = (m) => laneLine('ROW', m, rows[m]);
+const loLine = (m) => laneLine('LO', m, lo[m]);
 
-const PRE = ['PRE', build, cls, tier, 'mapP32 true mapPpow true p32u box ppowu box tu box',
-    'tlo undefined p32lo undefined tloSmi false p32loSmi', preLast].join(' ');
+const PRE = ['PRE', build, cls, tier, 'mapP32 true mapPpow true mapTp true',
+    'p32u box ppowu box tu box tpu box', preLo, preLast].join(' ');
+const END = ['END', build, cls, tier, endTail].join(' ');
 if (!NO_PRE.includes(mode)) line(PRE);
 
 if (mode === 'hang') {
@@ -120,9 +150,14 @@ if (mode === 'hang') {
 } else if (mode === 'crash') {
     line(rowLine('has'));
     process.kill(process.pid, 'SIGKILL');
+} else if (mode === 'silent') {
+    process.exitCode = 1;
+} else if (mode === 'nocal') {
+    for (const m of METHODS) line(rowLine(m));
+    process.exitCode = 1;
 } else if (mode === 'short') {
     // each decoy differs from the child's own header in one word
-    for (const l of [PRE, rowLine('delete')]) {
+    for (const l of [PRE, rowLine('delete'), loLine('delete'), END]) {
         line(l.replace(build, 'head'));
         line(l.replace(cls, 'YFastTrie'));
         line(l.replace(tier, 'spark'));
@@ -131,12 +166,17 @@ if (mode === 'hang') {
     line(rowLine('add').replace(' e ', ' E '));
     line(rowLine('successor'));
     line(rowLine('predecessor'));
+    for (const m of METHODS) if (m !== 'delete') line(loLine(m));
     process.exitCode = 1;
 } else {
     for (const m of order) line(rowLine(m));
+    for (const m of order) line(loLine(m));
     if (mode === 'emptytwo') {
         line(PRE);
         line(rowLine('predecessor'));
+        line(loLine('predecessor'));
+        line(END);
     }
-    line(['END', build, cls, tier, 'rows 5'].join(' '));
+    if (mode !== 'noend') line(END);
+    if (mode === 'exit3') process.exitCode = 3;
 }

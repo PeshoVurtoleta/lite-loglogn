@@ -91,6 +91,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Docs: `RoaringSet.runOptimize()` allocation wording.** README and `LogLogN.d.ts` no longer say
   that it allocates nothing: unoptimized code may box HeapNumbers on bitmap words (measured on
   copies of the loop, not the shipped method).
+- **Docs: the 0 B claims name their condition.** README, `llms.txt` and `LogLogN.d.ts` now say that hot
+  methods allocate 0 bytes in optimized code. Unoptimized code can box a HeapNumber when it reads a
+  `Uint32Array` word >= 2^31: 16 B per box; 16 or 32 B per call measured on StratifiedBitset and
+  vEBTree, 16 B on RoaringSet (REPORTED: 2026-12-26, Node v26.8.2, no gate; the 0.7.0 engine reads
+  the same). The comments in `LogLogN.js` still lack
+  the condition. `decisions/0011-boxfree-key-guard.md` no longer limits this to 31-bit-Smi engines.
 
 ## [0.7.0] - 2026-12-07
 

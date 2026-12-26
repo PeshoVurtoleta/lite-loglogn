@@ -5,7 +5,7 @@
  * and the classes `StratifiedBitset`, `XFastTrie`, `YFastTrie`, `vEBTree` and `RoaringSet` (with the chunk and dump snapshot interfaces `RoaringSetChunkDump`, `RoaringSetDump`). The three-place version sync
  * (package.json / LogLogN.js VERSION / llms.txt) is gated by test/QaAudit.test.js. One ambient declaration
  * block per member is appended below as each member ships. ASCII-only.
- * Allocation, all five classes (decisions/0011): the key guard loads no non-Smi field for in-range keys below 2^30; unoptimized code on a 31-bit-Smi engine may still allocate elsewhere.
+ * Allocation, all five classes (decisions/0011): the key guard loads no non-Smi field for in-range keys below 2^30; unoptimized code may still allocate elsewhere.
  *
  * @license MIT
  */
@@ -32,7 +32,7 @@ export interface StratifiedBitsetDump {
  * Cost (words of the one flat Uint32Array read R / written Wr; Lc = `levels`):
  * has R=1; add / delete R=Wr <= Lc when the key changes (else R=1 Wr=0);
  * successor / predecessor R <= 2Lc-1; min / max R=Lc (1 if empty).
- * Hot methods allocate 0 bytes; a returned key >= 2^31 (>= 2^30 on a
+ * Hot methods allocate 0 bytes in optimized code; a returned key >= 2^31 (>= 2^30 on a
  * pointer-compressed engine) may box as a HeapNumber when the call is not inlined.
  * successor / predecessor are STRICT (> x / < x). -0 aliases key 0. A bad key
  * (not a number, not an integer in [0, U)) touches no word: has / delete -> false,
@@ -112,7 +112,7 @@ export interface XFastTrieDump {
  * new key 1 + T + (w - m) (exact when no kick / reseed fires); delete of a
  * present key w - m. Queries are O(log log U); delete is O(w) worst-case, add
  * expected O(w) (a stall reseeds one level: up to 32 passes, O(C) each). Hot
- * methods allocate 0 bytes; a returned key >= 2^31 on Node (>= 2^30 on Chrome /
+ * methods allocate 0 bytes in optimized code; a returned key >= 2^31 on Node (>= 2^30 on Chrome /
  * Electron, pointer-compressed) may box as a HeapNumber when the call is not
  * inlined.
  * successor / predecessor are STRICT (> x / < x). -0 aliases key 0. A bad key
@@ -207,7 +207,7 @@ export interface YFastTrieDump {
  * word moves (O(w)); a bucket split / merge / borrow (at most 2w word moves plus
  * one inner add (split), one inner delete (merge) or both (borrow), the inner
  * add expected O(w)) is AMORTIZED. Hot methods
- * allocate 0 bytes for keys < 2^30; a returned key >= 2^31 on Node (>= 2^30 on
+ * allocate 0 bytes in optimized code for keys < 2^30; a returned key >= 2^31 on Node (>= 2^30 on
  * Chrome / Electron, pointer-compressed) may box as a HeapNumber when the call is
  * not inlined.
  * successor / predecessor are STRICT (> x / < x). -0 aliases key 0. A bad key
@@ -296,7 +296,7 @@ export class YFastTrie {
  * successor / predecessor are STRICT (> x / < x). -0 aliases key 0. A bad key
  * (not a number, not an integer in [0, U)) touches nothing: has / delete ->
  * false, successor / predecessor -> undefined, add -> RangeError. Absent =
- * `undefined`. Hot methods allocate 0 bytes for keys < 2^30; a returned key
+ * `undefined`. Hot methods allocate 0 bytes in optimized code for keys < 2^30; a returned key
  * >= 2^31 on Node (>= 2^30 on Chrome / Electron, pointer-compressed) may box as
  * a HeapNumber when the returning call is not inlined. On V8 14.6 (Node v26.8.2)
  * successor / predecessor are never inlined (traced in Maglev and TurboFan:
@@ -408,7 +408,7 @@ export interface RoaringSetDump {
  * unchanged), so `add` AND `delete` can throw on a valid key (a delete may need
  * a slot: deleting from a FULL chunk, or splitting a small-runs run past 32 runs).
  *
- * Hot methods allocate 0 bytes for keys < 2^30. A returned key >= 2^31 on Node
+ * Hot methods allocate 0 bytes in optimized code for keys < 2^30. A returned key >= 2^31 on Node
  * (>= 2^30 on Chrome / Electron, pointer-compressed) boxes as a HeapNumber when
  * the returning call is not inlined. On V8 14.6 (Node v26.8.2) successor /
  * predecessor are over the 460 B inlining limit (bytecode 597 / 704 B, one body

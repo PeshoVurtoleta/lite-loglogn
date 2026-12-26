@@ -20,7 +20,7 @@ the worst-case member: O(log log U) for every operation, O(1) min / max, O(U) sp
 RoaringSet (0.6.0) is the compressed member: 65,536-key chunks, each in the container kind
 that fits its keys, over a universe up to 2^32, pools fixed at construction, a stated byte cost.
 Every hot op of StratifiedBitset, XFastTrie, YFastTrie, vEBTree and RoaringSet allocates
-zero bytes after construction (keys < 2^30; see the boxing note).
+zero bytes after construction in optimized code (keys < 2^30; see the boxing note).
 
 It is the O(log log U) sibling of @zakkster/lite-o1 (the constant) and
 @zakkster/lite-logn (the logarithm in n): lite-loglogn holds the double
@@ -38,7 +38,7 @@ XFastTrie (0.3.0), YFastTrie (0.4.0) and vEBTree (0.5.0) are published; RoaringS
 
 - StratifiedBitset (0.2.0) -- array-embedded 32-ary bit pyramid. O(log_32 U)
   successor / predecessor; min / max read Lc words (Lc = levels <= 7);
-  O(U/w) SPACE; 0 B/op on every hot method.
+  O(U/w) SPACE; 0 B/op on every hot method in optimized code.
 - XFastTrie (0.3.0) -- O(log log U) query via binary search over w pointer-free
   cuckoo LevelTables + a sorted leaf thread; O(w) UPDATE; O(n*w) SPACE,
   preallocated at a FIXED capacity.
@@ -50,13 +50,13 @@ XFastTrie (0.3.0), YFastTrie (0.4.0) and vEBTree (0.5.0) are published; RoaringS
 - vEBTree (0.5.0) -- flattened van Emde Boas in ONE Uint32Array;
   worst-case O(log log U) has / add / delete / successor / predecessor, O(1)
   min / max; O(U) SPACE, the whole universe allocated up front; 0 B/op on every
-  hot method (keys < 2^30).
+  hot method in optimized code (keys < 2^30).
 - RoaringSet (0.6.0) -- Roaring-style compressed ordered set over [0, U), U <= 2^32:
   65,536-key chunks, each in the container kind that fits its keys (SINGLE / FULL 0 B,
   small array, array, bitmap with a summary, runs, small runs), preallocated pools
   that never grow, a direct or paged chunk table chosen at construction; successor /
   predecessor / min / max, addRange, cold counting set ops; SPACE fixed by the
-  constructor arguments; 0 B/op on every hot method (keys < 2^30).
+  constructor arguments; 0 B/op on every hot method in optimized code (keys < 2^30).
 
 ## Exports (from the single main file LogLogN.js)
 
@@ -93,7 +93,7 @@ Getters (cold): `size`, `universe`, `levels` (= max(1, ceil(log2(U)/5)); 4 at
 U = 2^16 and 2^20, 5 at 2^24, 6 at 2^28, 7 at 2^32), `byteLength` (4 x total
 words of the one `_bits` Uint32Array).
 
-Hot methods (0 B allocated):
+Hot methods (0 B allocated in optimized code):
 - `has(x)` -> boolean
 - `add(x)` -> this. Idempotent. Bad key -> RangeError `[lite-loglogn] key must be
   an integer in [0, U); got ...`, no state touched.
@@ -125,7 +125,7 @@ Space (O(U/w); pinned in test/Space.test.js): U = 2^16 -> 8,460 B; 2^20 ->
 135,300 B; 2^24 -> 2,164,804 B; 2^28 -> 34,636,836 B; 2^32 -> 554,189,332 B
 (about 554 MB; the last two are formula values, never constructed in tests).
 
-Boxing: hot methods allocate 0 bytes; a returned key >= 2^31 (>= 2^30 on a
+Boxing: hot methods allocate 0 bytes in optimized code; a returned key >= 2^31 (>= 2^30 on a
 pointer-compressed engine) may box as a HeapNumber when the call is not inlined.
 
 ### XFastTrie
@@ -144,7 +144,7 @@ seeds bit for bit, else RangeError `[lite-loglogn] XFastTrie seed must be a uint
 integer in [0, 2^32-1]; got ...` (never random by default).
 Allocates every column once; nothing is ever replaced except `_q` (nulled by a
 poison, re-created by clear()). Getters (cold): `size`,
-`universe`, `capacity`, `bits` (w = ceil(log2 U)), `byteLength`. Hot (0 B):
+`universe`, `capacity`, `bits` (w = ceil(log2 U)), `byteLength`. Hot (0 B in optimized code):
 `has`, `add`, `delete`, `successor`, `predecessor`, `min`, `max` (same return
 conventions as StratifiedBitset: absent = undefined, a bad key touches nothing,
 -0 aliases 0, add of a bad key -> RangeError). Cold: `clear()` (restores the
@@ -210,7 +210,7 @@ omitted / undefined / 0 = the default level seeds bit for bit (it is forwarded t
 the inner XFastTrie), else a uint32 integer or RangeError `[lite-loglogn] YFastTrie
 seed must be a uint32 integer in [0, 2^32-1]; got ...`. The seed never changes a
 successful answer. Same getters (`size`, `universe`, `capacity`, `bits`,
-`byteLength`) and hot methods (0 B: `has`, `add`, `delete`, `successor`,
+`byteLength`) and hot methods (0 B in optimized code: `has`, `add`, `delete`, `successor`,
 `predecessor`, `min`, `max`) as XFastTrie, same return conventions. Cold: `clear()`
 (restores the constructed state, caller's seed included; revives a poisoned
 instance), `dump()` -> { universe, capacity, size, bits, keys: Uint32Array
@@ -260,7 +260,7 @@ StratifiedBitset); at U = 2^24 -> 34,123,672 B (0.194 of XFastTrie); at U = 2^32
 U = 2^32 -> 64,637 B (0.099). Smaller than XFastTrie in every cell of that table
 (0.099 .. 0.529); a dense universe still favours StratifiedBitset.
 
-Boxing: hot methods allocate 0 bytes for keys < 2^30; a returned key >= 2^31 (>= 2^30
+Boxing: hot methods allocate 0 bytes in optimized code for keys < 2^30; a returned key >= 2^31 (>= 2^30
 on a pointer-compressed engine), or a rep that large passed to the inner add / delete
 of a split / merge / borrow, may box a HeapNumber when the call is not inlined.
 
@@ -314,7 +314,7 @@ string, Symbol, BigInt, boxed Number) touches nothing: has / delete -> false,
 successor / predecessor -> undefined, add -> RangeError `[lite-loglogn] key must be
 an integer in [0, U); got ...`. `-0` aliases key 0. A returned key >= 2^31 (>= 2^30
 on a pointer-compressed engine) may box a HeapNumber when the call is not inlined.
-Allocation: hot methods 0 B (keys < 2^30; torture V1-V5, below); clear() 0 B (cold,
+Allocation: hot methods 0 B in optimized code (keys < 2^30; torture V1-V5, below); clear() 0 B (cold,
 `_t.fill(0)` + header rewrite, no new buffer); the constructor allocates `_t`, `_g`,
 `_p` once. On V8 14.6 (Node v26.8.2) successor / predecessor are never inlined
 (traced 2026-11-03 in Maglev and TurboFan, default flags, untimed: bytecode 850 / 838 B then, 860 / 848 B now,
@@ -553,7 +553,7 @@ measurements" below (REPORTED, gates nothing).
 - typeof-guard FIRST, before any coercion, at the door of every op (the recurring
   Symbol / BigInt / {valueOf} / boxed-Number footgun).
 - Zero allocation on every steady-state hot path of StratifiedBitset, XFastTrie,
-  YFastTrie and vEBTree (0 B/op; keys < 2^30), proven by `node --expose-gc test/torture.mjs`.
+  YFastTrie and vEBTree (0 B/op in optimized code; keys < 2^30), proven by `node --expose-gc test/torture.mjs`.
 - SPACE is a co-headline: every member states its footprint bound alongside its
   time bound.
 

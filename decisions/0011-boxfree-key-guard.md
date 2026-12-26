@@ -16,7 +16,8 @@ load, on every instance of the class, including one whose own universe is a smal
 Measured on the pre-guard build (sha256 8b8072bd..., Node v26.8.2, V8 14.6, no pointer compression,
 interpreter and Sparkplug): 16.00 B/call for `has` / `add` / `delete` / `successor` / `predecessor`,
 and 32.00 at the StratifiedBitset and RoaringSet `successor`, which load `_u` twice. On a
-31-bit-Smi engine the box is 12 B and the trigger starts at U = 2^30 (measured on XFastTrie only).
+31-bit-Smi engine the box is 12 B and the trigger starts at U = 2^30 (measured on XFastTrie only:
+Electron 44.9.1, V8 15.2, 2026-12-09 / 10; RESEARCH.md section 23, LEDGER #73).
 
 ## Decision
 
@@ -31,16 +32,20 @@ Each constructor keeps an always-Smi copy of the bound, and `_u` stays for the g
 - The cap is 2^30 - 1 because it is a Smi on every engine. 2^31 - 1 was refused (Q-BF-2): on a
   31-bit-Smi engine `_lo` would be a HeapNumber for U > 2^30.
 
-The claim, and no wider (Q-BF-6):
+The claim, and no wider (Q-BF-6, reworded 2026-12-26 after the pre-release audit):
 
-the key guard loads no non-Smi field for in-range keys below 2^30; unoptimized code on a 31-bit-Smi engine may still allocate elsewhere
+the key guard loads no non-Smi field for in-range keys below 2^30; unoptimized code may still allocate elsewhere
+
+Elsewhere, on Node: unoptimized code boxes a `Uint32Array` word >= 2^31 when it reads one: 16 B per box, 16 or
+32 B per call in the measured cells, with no HeapNumber universe alive (measured 2026-12-26, Node v26.8.2, interpreter and Sparkplug; no gate).
 
 ## Where `_u` is still loaded
 
 - For keys above `_lo`: out-of-range keys, and keys in [2^30, U). On Node a key >= 2^31 is itself a
   HeapNumber.
 - At x === `_lo`, by the StratifiedBitset and RoaringSet `successor` bound check, though not by the
-  key guard (by reading, not measured).
+  key guard (measured 2026-12-26, Node v26.8.2, interpreter and Sparkplug, a
+  HeapNumber universe alive: 16 B/call, 32 before the guard; 0 with none alive; no gate).
 - By the set operations and `addRange`: out of scope, not measured.
 
 ## Alternatives refused

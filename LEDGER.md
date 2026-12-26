@@ -9,7 +9,7 @@ cleared.*
 Numbering note: entries are numbered once, in section order (A #1-#16, B #17-#29, C #30-#39, D
 #40-#46, #54); #55 is at the end of section A; #47-#51 are the 2026-11-06 pre-release audit (end of
 section B); #52 and #53 are in section C (after #39). #56 and #57 are at the end of section B (after #51); #58 is at the end of
-section C (after #53). #59 is at the end of section A (after #55); #60 at the end of section B (after #57); #61 and #62 at the end of section C (after #58). #65 and #66 are at the end of section B (after #60, under "Pre-release audit 2026-12-07"); #67 at the end of section C (after #62); #68 at the end of section D (after #54); #69 at the end of section C (after #67). #63 and #64 are the audit fix burst's batch b (both section B, placed after #66). #70, #71 and #72 are at the end of section D (after #68). #73 is at the end of section C (after #69). #74 and #76 are at the end of section D (after #72, in that order); #75 is at the end of section C (after #73). A new entry takes the next free number (#77 on) and is placed at the end of its
+section C (after #53). #59 is at the end of section A (after #55); #60 at the end of section B (after #57); #61 and #62 at the end of section C (after #58). #65 and #66 are at the end of section B (after #60, under "Pre-release audit 2026-12-07"); #67 at the end of section C (after #62); #68 at the end of section D (after #54); #69 at the end of section C (after #67). #63 and #64 are the audit fix burst's batch b (both section B, placed after #66). #70, #71 and #72 are at the end of section D (after #68). #73 is at the end of section C (after #69). #74 and #76 are at the end of section D (after #72, in that order); #75 is at the end of section C (after #73). #77-#80 are the 2026-12-26 pre-release audit (end of section B, after #64, under its own heading). A new entry takes the next free number (#81 on) and is placed at the end of its
 section; existing numbers never move. Commit ids are as on `main` after the maintainer's
 message rewrites (see #42); a pre-rewrite id appears only in #42, as the id that moved
 (a57c46f, f480ab4, 5601706 are not on main). `.handoff/` is gitignored: its paths resolve in
@@ -28,7 +28,7 @@ vEB PLAN A9, vEB PLAN C-19).
 1. **A gate fails open until a control proves it closed.** Every checker row needs a control
    that fails on that row alone; an unknown kind, a NaN, a write undone before the compare, a
    crashed or timed-out mutant is a FAIL, never a pass. An exemption outlives the line it
-   excused unless a must-fail deletes it with that line. *(#22, #23, #24, #25, #26, #28, #49, #60, #61, #63, #64, #70, #71, #72, #75)*
+   excused unless a must-fail deletes it with that line. *(#22, #23, #24, #25, #26, #28, #49, #60, #61, #63, #64, #70, #71, #72, #75, #77, #79, #80)*
 2. **An expected value never comes from the thing it checks.** Not from the code or list under
    test, not from a constant, not from one PRNG stream that also draws the ops. *(#27, #46, #70)*
 3. **Bytes in a hot body are the budget.** A dead exit, an inline `instanceof`, an early reject
@@ -44,9 +44,9 @@ vEB PLAN A9, vEB PLAN C-19).
 7. **Timers and floors come from a measured worst, with headroom, on the build they guard.**
    *(#32, #37)*
 8. **Counts, traces and searches each prove one thing.** Counts are not time; EXPECTED is not
-   TRACED; a hill-climb maximum is a lower bound. *(#35, #36, #73)*
+   TRACED; a hill-climb maximum is a lower bound. *(#35, #36, #73, #78)*
 9. **A doc claim is gated, engine-derived, or removed.** An exception recorded in one place
-   (an ADR) reaches every surface that states the rule. *(#29, #40, #48, #64, #66, #71, #74, #76)*
+   (an ADR) reaches every surface that states the rule. *(#29, #40, #48, #64, #66, #71, #74, #76, #78)*
 10. **A REJECT chain names a class: close the class, not the survivor; park after the second
     REJECT.** *(#40, #41, #74)*
 11. **Name a build by its content, not its commit id.** Rewrites and autostash move ids and
@@ -60,7 +60,8 @@ vEB PLAN A9, vEB PLAN C-19).
 15. **One auditor is a sample, not a census.** Two blind auditors with one brief found
     disjoint sets; a cold pass that "checks" a contract once can miss its second application.
     The 2026-12-07 audit is a second source: 3 of 8 distinct findings common, 1 Opus-only, 4
-    Fable-only (audit/2026-12-07/TRIAGE.md "Overlaps and misses"). *(#47, #51, #63, #64, #66)*
+    Fable-only (audit/2026-12-07/TRIAGE.md "Overlaps and misses").
+    The 2026-12-26 audit is a third: 2 of 8 common, 2 Opus-only, 4 Fable-only (audit/2026-12-26/TRIAGE.md). *(#47, #51, #63, #64, #66)*
 
 ---
 
@@ -457,6 +458,48 @@ by file sha8). Sources: audit/2026-12-07/TRIAGE.md, opus-5.5_FINDINGS.md, fable-
   every engine change; the test forbids adding demo to `verify`.
 - Rule (Law 1, Law 9): a check outside `npm test` / `verify` needs a named release step or it is not a gate.
 - Sources: audit/2026-12-07/TRIAGE.md T8 and "Rulings"; fable-5.2_FINDINGS.md; `.handoff/evidence/audit-070/unit-t.md`.
+
+### Pre-release audit 2026-12-26
+
+### #77 -- A claim over a range was gated far from its end point *(FOUND 2026-12-26, pre-release audit, both auditors; T1, MEDIUM; fix ruled before the patch release)*
+- The claim is "the key guard loads no non-Smi field for in-range keys below 2^30". The B/call gate measured keys 5, 9 and
+  777 on U = 2^20; the last key the claim covers, x === `_lo`, had no row.
+- Mutant: `x > this._lo` -> `x >= this._lo` in 5 of the 25 guards (vEBTree delete / successor / predecessor, RoaringSet successor /
+  predecessor; c8afa67b). It adds 16 B/call at x === `_lo` in the interpreter and Sparkplug, gives the same answers and the same bytecode
+  sizes, and passes all 1,624 `npm test` tests (run by group, 1 skipped), `gates:bytecode` and torture. With all 25 guards
+  changed the B/call gate still passes 51 / 51.
+- The claim is true: both auditors measured 0 B for the guard at x === `_lo` on the engine 79cbbcd1.
+- Rule (Law 1): a claim over a range gets a row at each end of the range; the off-by-one of each comparison is a named mutant.
+- Sources: audit/2026-12-26/TRIAGE.md T1; fable-5.2_FINDINGS.md (fable-5.2-1); opus-5.6_FINDINGS.md (opus-5.6-3);
+  audit/2026-12-26/triage/logs/ (repro.log, m1b-paged.log, m1b-mutants.log).
+
+### #78 -- A limit that named one engine read as "not on yours" *(FOUND 2026-12-26, pre-release audit, both auditors; T2 / T8, LOW; docs fixed 2026-12-26)*
+- `LogLogN.d.ts` and ADR 0011 said "unoptimized code on a 31-bit-Smi engine may still allocate elsewhere". Node (32-bit Smi) does too: an
+  unoptimized read of a `Uint32Array` word >= 2^31 boxes a 16 B HeapNumber, 16 or 32 B per call measured (a StratifiedBitset word with bit 31 set, the empty vEBTree header,
+  a RoaringSet bitmap word); the 0.7.0 engine reads the same.
+- The B/call gate reads 0.00 on all 75 rows because its four keys {5, 9, 1000, 70000} never put such a word on a measured path: a zero
+  from a path that never reads the trigger says nothing about the trigger.
+- The older "hot methods allocate 0 bytes" sentences had the same hole; only `runOptimize` had been corrected. README, llms.txt and
+  `LogLogN.d.ts` now say "in optimized code"; the comments in LogLogN.js wait for the next engine edit.
+- Rule (Law 9, Law 8): a limit names its mechanism, or no engine at all; a 0 B claim names the condition it was measured in.
+- Sources: audit/2026-12-26/TRIAGE.md T2, T8 and "Rulings"; fable-5.2_FINDINGS.md (fable-5.2-2, -6); opus-5.6_FINDINGS.md (opus-5.6-1);
+  audit/2026-12-26/triage/logs/repro.log.
+
+### #79 -- A cheap pre-check in front of a guard turned fail-closed into fail-open *(FOUND 2026-12-26, pre-release audit, Fable 5.2; T6, INFO; fix ruled for the next engine edit)*
+- `x > this._lo && x >= this._u` skips the range check when `_lo` is missing: `x > undefined` is false for every x. With `_lo` deleted by
+  hand, `add(U)` is accepted on all five classes; the 0.7.0 engine throws RangeError. No public API makes such an instance.
+- `!(x <= this._lo) && x >= this._u` falls back to the old compare. The auditor measured the same 25 bytecode sizes and 64 / 64 box-free
+  tests with it (fable-5.2/work/mut/alt; not re-run in the triage).
+- Rule (Law 1): write a fast accept as "accept only if the test is true", never as "check only if the test is true": undefined and NaN
+  must land on the slow, checking side.
+- Sources: audit/2026-12-26/TRIAGE.md T6 and "Rulings"; fable-5.2_FINDINGS.md (fable-5.2-4); audit/2026-12-26/triage/logs/repro.log.
+
+### #80 -- A child wrote an end-of-run protocol that its judge never read *(FOUND 2026-12-26, pre-release audit, Opus 5.6; T4, LOW; fix ruled before the patch release)*
+- `test/helpers/bcallChild.mjs` keeps exit code 3 until its END line is printed. `test/BoxFreeBcall.test.js` reads neither: with a throw
+  added before END, every real child dies after its rows and 51 / 51 tests pass.
+- Fable 5.2 saw the same gap and did not report it as a finding, because it found no reading that the gap hides today.
+- Rule (Law 1): a child's verdict needs its exit code AND its end marker, with a must-fail fake for each; a protocol nobody reads is a comment.
+- Sources: audit/2026-12-26/TRIAGE.md T4; opus-5.6_FINDINGS.md (opus-5.6-4); fable-5.2_FINDINGS.md "Not reproduced".
 
 ---
 

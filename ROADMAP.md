@@ -355,7 +355,7 @@ StratifiedBitset (v0.2.0)  <-- headline; brings up witness (both sweeps) + tortu
               <-- done 2026-12-09 (repo-only, no version bump; LogLogN.js byte-identical)
                  |
                  v
-        Box-free bound guard (engine unit)  <-- done 2026-12-26 (ba77fd9; no release yet; E-c RULED; G1 engine, G2 gate and G3 docs in one commit, O-4)
+        Box-free bound guard (engine unit)  <-- done 2026-12-26 (ba77fd9; released in 0.7.1; E-c RULED; G1 engine, G2 gate and G3 docs in one commit, O-4)
                  |
                  v
         FusionTree spike S0-S2 (magic or wall, one research session; .handoff/research/fusion/)  <-- RAN early
@@ -897,7 +897,7 @@ status: done (2026-12-09; repo-only. Landed: framework + matrix, memory kernel, 
         byte-identical
         throughout (sha256/16 8b8072bd901d29e9), `files[]` unchanged. The plan text below is the
         ORIGINAL brief: as built, only Harness.mjs and Template.mjs are byte-identical copies
-        (CHANGELOG [Unreleased] says the same). Engine follow-up: "Box-free bound
+        (CHANGELOG [0.7.1] says the same). Engine follow-up: "Box-free bound
         guard", below; done 2026-12-26, ba77fd9)
 gc_maxMajor: 0
 gc_maxPauseMs: 4
@@ -966,8 +966,8 @@ DONE WHEN
 ```markdown
 ---
 package: "@zakkster/lite-loglogn"
-version_target: "patch (Q-BF-7 (a))"
-status: "done 2026-12-26 (ba77fd9: G1 + G2 + G3 in one commit, O-4); not released"
+version_target: "0.7.1 (patch, Q-BF-7 (a))"
+status: "done 2026-12-26 (ba77fd9: G1 + G2 + G3 in one commit, O-4); released in 0.7.1"
 gc_maxMajor: 0
 gc_maxPauseMs: 4
 alloc_bytes_per_op: 0
@@ -1529,7 +1529,7 @@ RESEARCH.md section 24. StratifiedBitset, vEBTree and the array-container search
   bits per partly filled word. At most 4,094 steps per container (one per run edge,
   at <= 2,047 runs), against 32 tests per partly filled word (up to 65,536 per container). Same output, no API change.
   Gates and traps are in RESEARCH 24. Sequencing: the Box-free guard unit (same main file) landed
-  (ba77fd9); KN1 follows the patch release (maintainer, 2026-12-25). Planner pass first; the kill rule is in
+  (ba77fd9); KN1 follows the patch release 0.7.1 (maintainer, 2026-12-25). Planner pass first; the kill rule is in
   RESEARCH 24.
 
 MIT (c) Zahary Shinikchiev

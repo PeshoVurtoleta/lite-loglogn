@@ -3,7 +3,8 @@
  * DETERMINISTIC). Prior members stay BYTE-IDENTICAL while vEBTree is appended.
  *
  * test/vectors/parity-prefix.json pins bytes + sha256 of three regions of
- * LogLogN.js, cut from the build PIN.cut names by sha256 (box-free re-cut, 2026-12-10):
+ * LogLogN.js, cut from the build PIN.cut names by sha256 (box-free re-cut, 2026-12-10; PIN.cut
+ * renamed to the 0.7.1 file, 2026-12-26: only VERSION differs, same region bytes):
  *   - prefix:    from `// --- StratifiedBitset (0.2.0)` (inclusive) to the
  *                "\n" before `// --- vEBTree (0.5.0)` (exclusive), or EOF when
  *                that marker is absent. Holds StratifiedBitset, XFastTrie and
@@ -93,7 +94,7 @@ function mutateMid(text, p) {
 test('prefix pin shape', () => {
     assert.deepEqual(Object.keys(PIN), ['file', 'cut', 'regions']);
     assert.equal(PIN.file, 'LogLogN.js');
-    assert.equal(PIN.cut, 'sha256:79cbbcd1448b5eff015c231dbbd20aaaae2dc98ab0a92bb3203ac907f464fec9');
+    assert.equal(PIN.cut, 'sha256:f3b4d5953344eba640a889a40fffcef9bbd9eca2a69bcc81c2438f7662814647');
     assert.deepEqual(PIN.regions.map((p) => p.name), ['prefix', 'XFastTrie', 'YFastTrie']);
     for (const p of PIN.regions) {
         assert.deepEqual(Object.keys(p), ['name', 'from', 'to', 'bytes', 'sha256']);

@@ -1,6 +1,6 @@
 # @zakkster/lite-loglogn
 
-Version: 0.7.0
+Version: 0.7.1
 License: MIT (c) Zahary Shinikchiev <shinikchiev@yahoo.com>
 Runtime dependencies: none. ESM only. ASCII-only source. sideEffects: false.
 Node: >= 18.
@@ -451,13 +451,13 @@ measurements" below (REPORTED, gates nothing).
 ## Gates and measurements (tiered)
 
 - DETERMINISTIC (npm test = 1638 tests, 1637 pass, 1 skipped (the opt-in DEEP small-scope run), 0 fail,
-  a derived total: the full parallel run of 2026-12-25 (1624 / 1623 / 1 skipped, exit 0, Node v26.8.2, host
-  PRELIMINARY, load1 6.51 at the start vs baseline 1.34) plus the 14 tests the B/call gate gained on
-  2026-12-26 (its file alone: 65 / 65); also npm run verify = test + test:types + torture + test:perf + gates:bytecode + test:liteutils): exact counts (words for
+  one full parallel run, 2026-12-26, exit 0, Node v26.8.2, host PRELIMINARY, load1 5.08 at the start
+  vs baseline 1.34, on commit 197bbe5, the last one before the 0.7.1 version edit;
+  also npm run verify = test + test:types + torture + test:perf + gates:bytecode + test:liteutils): exact counts (words for
   StratifiedBitset and vEBTree, level-table touches for XFastTrie, touches + bucket reads + word moves for YFastTrie), seeded oracle fuzz,
   sibling oracles (lite-o1 BitSet / EliasFano, lite-logn Scapegoat + SortedArray;
   0 divergences), space pins, tier parity, bytecode-size gates, byte pins of
-  the StratifiedBitset, XFastTrie and YFastTrie regions (the box-free key guard build, sha256 79cbbcd1..., no longer the 0.2.0 / 0.4.1 bytes),
+  the StratifiedBitset, XFastTrie and YFastTrie regions (the box-free key guard build of 0.7.1, sha256 f3b4d595..., no longer the 0.2.0 / 0.4.1 bytes),
   and the key-guard B/call gate (test/BoxFreeBcall.test.js: interpreter, Sparkplug and Maglev, a key below _lo and x === _lo;
   0.00 B/call except successor of StratifiedBitset and RoaringSet at x === _lo in the interpreter and Sparkplug, pinned at 16.00
   with a HeapNumber universe alive. Limits: one path per key and method (real inserts, removals, container kinds, paged layout

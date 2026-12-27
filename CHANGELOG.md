@@ -6,7 +6,60 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-26
+
+The box-free key guard in all five classes, and 0 B claims that name their condition. No API or answer
+change. The benchmark suite, the B/call gate and the parity tests are repo-only.
+
+### Changed
+
+- **Key guard (engine).** Before, while one instance whose universe V8 stores as a HeapNumber (for
+  example U = 2^32) was alive, unoptimized code allocated on every instance of the same class: 16 B per
+  call of `has` / `add` / `delete` / `successor` / `predecessor`, 32 B at the StratifiedBitset and
+  RoaringSet `successor` (measured on Node v26.8.2, interpreter and Sparkplug).
+  Now the key guard loads no non-Smi field for in-range keys below 2^30; unoptimized code may still
+  allocate elsewhere. At x === U - 1 (U <= 2^30) those two `successor`s still read 16 B per call in
+  that state; x === 2^30 - 1 on a larger U takes the same path and is not measured.
+  See `decisions/0011-boxfree-key-guard.md`.
+  The 25 key guards of the five classes read `x > this._lo && x >= this._u`.
+  The StratifiedBitset and RoaringSet `successor` bound checks gain `x >= this._lo &&`.
+  Each class has a new own field, `_lo`. No API or answer change.
+  Each guarded method grows 10 bytes of bytecode, those two `successor`s 20.
+  RoaringSet pins (V8 14.6): has 455, add 942, delete 1002, successor 597, predecessor 704.
+  vEBTree pins: has 228, add 460, delete 1295, successor 860, predecessor 848.
+  vEBTree `add` is 460 B, exactly at the inlining limit, held by a `<= 460` row and a padded control.
+  Parity with the pre-guard build: 0 differences over 19,243 rows (2026-12-25).
+  Parity of the StratifiedBitset rows at U >= 2^31 - 1: 948 rows, `npm run test:big`, green on 2026-12-21.
+  Torture (2026-12-25, Node v26.8.2, 1 run): 0 B/op, gc major 0, leak size 0/0.
+  Timing is REPORTED, on XFastTrie copies only (2026-12-09, Node v26.8.2, host QUIET, n 45 per cell):
+  median `add` +1.5%, `has` +0.7%, both inside the old build's interquartile range; the `add` gap is
+  above the A/A gap, so a small cost is plausible and not resolved at this n. No other class or method
+  was timed.
+- **Parity vectors re-cut (repo-only).** The pinned region of `parity.json` goes from 8,289 to 8,473 bytes.
+  The three regions of `parity-prefix.json` go from 50,269 / 24,464 / 17,514 to 50,787 / 24,631 /
+  17,681 bytes, and the file names its cut, sha256 f3b4d595... (this release).
+  They hold the new bytes, not those of 0.2.0 / 0.4.1.
+- **Package scripts (repo-only: they need `benchmark/`, which is not in the tarball).** `bench`
+  (`node benchmark/Bench.mjs`) and `bench:report` (the same, then `node benchmark/Report.mjs`) are
+  restored; this reverses the 0.3.0 removal, which was made while `benchmark/` did not exist. Neither is part of `npm test` or `npm run verify`.
+
+### Fixed
+
+- **Docs: `RoaringSet.runOptimize()` allocation wording.** README and `LogLogN.d.ts` no longer say
+  that it allocates nothing: unoptimized code may box HeapNumbers on bitmap words (measured on
+  copies of the loop, not the shipped method).
+- **Docs: the 0 B claims name their condition.** README, `llms.txt` and `LogLogN.d.ts` now say that hot
+  methods allocate 0 bytes in optimized code. Unoptimized code can box a HeapNumber when it reads a
+  `Uint32Array` word >= 2^31: 16 B per box; 16 or 32 B per call measured on StratifiedBitset and
+  vEBTree, 16 B on RoaringSet (REPORTED: 2026-12-26, Node v26.8.2, no gate; the 0.7.0 engine reads
+  the same). The comments in `LogLogN.js` still lack
+  the condition. `decisions/0011-boxfree-key-guard.md` no longer limits this to 31-bit-Smi engines.
+  The cold RoaringSet `addRange` (README, `llms.txt`, `LogLogN.d.ts`) and counting set operations (README,
+  `LogLogN.d.ts`), the `package.json` description and `GUIDE.md` now name the same condition.
+
 ### Added
+
+Repo-only: nothing under this heading is in the tarball.
 
 - **Benchmark suite (repo-only; `benchmark/` is not in the tarball).** The lite-o1 bench kit is
   adopted at cf38e24: `Harness.mjs` and `Template.mjs` are byte-identical, sha-pinned copies. Of
@@ -34,10 +87,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Tests.** `test/Bench.test.mjs` (128 tests), `test/BenchMemory.test.js` (35) and
   `test/BenchWitness.test.js` (60) run inside `npm test` (DETERMINISTIC tier). `npm test` MEASURED
   on commit 2d0df59 (2026-12-09, Node v26.8.2): tests 1543, pass 1542, fail 0, cancelled 0,
-  skipped 1. With the export pin (126 -> 128), the box-free guard unit and the B/call gate fix the total
-  is 1638 tests, 1637 pass, 0 fail, 1 skipped, derived: the full parallel `npm test` run of 2026-12-25
-  (1624 / 1623 / 1 skipped, exit 0, Node v26.8.2, host PRELIMINARY, load1 6.51 at the start vs baseline
-  1.34) plus the 14 tests the B/call gate gained on 2026-12-26 (its file alone: 65 / 65). `test/Bench.test.mjs`
+  skipped 1. On 197bbe5, the last
+  commit before the version edit of this release (2026-12-26, one full parallel run, exit 0, Node v26.8.2,
+  host PRELIMINARY, load1 5.08 at the start vs baseline 1.34, 270.9 s): tests 1638, pass 1637, fail 0,
+  cancelled 0, skipped 1 (the opt-in DEEP small-scope run); `npm run test:demo` 29 / 29 (its own run, load1 8.44
+  at the start). `test/Bench.test.mjs`
   gates the verbatim pins, the matrix, determinism, space-with-speed (D1 bytes ===
   construct().byteLength === D3 peakBackingBytes), the D6 allocation verdict on five spawned
   one-cell `--expose-gc` children, retention churn over the three churn key distributions (plan
@@ -46,7 +100,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Tiers.** Every timing figure the suite prints is REPORTED: this package has no CI for it and
   nothing timed gates anything. The D6 allocation verdict is defined for a process that ran exactly
   one cell, which is what `npm run bench` spawns; see LEDGER #69 for why (the `_u` key guard of
-  `XFastTrie.add` / `delete`). The engine follow-up, the box-free key guard, is under Changed below; it is not
+  `XFastTrie.add` / `delete`). The engine follow-up, the box-free key guard, is under Changed above; it is not
   part of this program.
 - **Box-free B/call gate (dev-only, DETERMINISTIC, in `npm test`).** `test/BoxFreeBcall.test.js` (65 tests) with
   `test/helpers/bcallChild.mjs` and `test/fakes/bcall-fake.mjs`. One spawned child per build x class x tier reads the
@@ -76,41 +130,6 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `test/big/BoxFreeParityBig.test.js` (8 tests, opt-in through `npm run test:big`).
   `test/big/run.mjs` runs both big files and kills a timed-out or interrupted child as a process
   group.
-
-### Changed
-
-- **Key guard (engine).** See `decisions/0011-boxfree-key-guard.md`.
-  The 25 key guards of the five classes read `x > this._lo && x >= this._u`.
-  The StratifiedBitset and RoaringSet `successor` bound checks gain `x >= this._lo &&`.
-  Each class has a new own field, `_lo`. No API or answer change.
-  Each guarded method grows 10 bytes of bytecode, those two `successor`s 20.
-  RoaringSet pins (V8 14.6): has 455, add 942, delete 1002, successor 597, predecessor 704.
-  vEBTree pins: has 228, add 460, delete 1295, successor 860, predecessor 848.
-  vEBTree `add` is 460 B, exactly at the inlining limit, held by a `<= 460` row and a padded control.
-  Parity with the pre-guard build: 0 differences over 19,243 rows (2026-12-25).
-  Parity of the StratifiedBitset rows at U >= 2^31 - 1: 948 rows, `npm run test:big`, green on 2026-12-21.
-  Torture (2026-12-25, Node v26.8.2, 1 run): 0 B/op, gc major 0, leak size 0/0.
-- **Parity vectors re-cut.** The pinned region of `parity.json` goes from 8,289 to 8,473 bytes.
-  The three regions of `parity-prefix.json` go from 50,269 / 24,464 / 17,514 to 50,787 / 24,631 /
-  17,681 bytes, and the file names its cut, sha256 79cbbcd1....
-  They hold the new bytes, not those of 0.2.0 / 0.4.1.
-- **Package scripts.** `bench` (`node benchmark/Bench.mjs`) and `bench:report` (the same, then
-  `node benchmark/Report.mjs`) are restored; this reverses the 0.3.0 removal, which was made while
-  `benchmark/` did not exist. Neither is part of `npm test` or `npm run verify`.
-
-### Fixed
-
-- **Docs: `RoaringSet.runOptimize()` allocation wording.** README and `LogLogN.d.ts` no longer say
-  that it allocates nothing: unoptimized code may box HeapNumbers on bitmap words (measured on
-  copies of the loop, not the shipped method).
-- **Docs: the 0 B claims name their condition.** README, `llms.txt` and `LogLogN.d.ts` now say that hot
-  methods allocate 0 bytes in optimized code. Unoptimized code can box a HeapNumber when it reads a
-  `Uint32Array` word >= 2^31: 16 B per box; 16 or 32 B per call measured on StratifiedBitset and
-  vEBTree, 16 B on RoaringSet (REPORTED: 2026-12-26, Node v26.8.2, no gate; the 0.7.0 engine reads
-  the same). The comments in `LogLogN.js` still lack
-  the condition. `decisions/0011-boxfree-key-guard.md` no longer limits this to 31-bit-Smi engines.
-  The cold RoaringSet `addRange` (README, `llms.txt`, `LogLogN.d.ts`) and counting set operations (README,
-  `LogLogN.d.ts`), the `package.json` description and `GUIDE.md` now name the same condition.
 
 ## [0.7.0] - 2026-12-07
 
@@ -916,7 +935,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   / cross-linked recipe, never a drifting reimplementation). Each carries the
   "Recommended resolution -- PENDING USER RATIFICATION at review" stamp.
 
-[Unreleased]: https://github.com/PeshoVurtoleta/lite-loglogn/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/PeshoVurtoleta/lite-loglogn/compare/v0.7.1...HEAD
+[0.7.1]: https://github.com/PeshoVurtoleta/lite-loglogn/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/PeshoVurtoleta/lite-loglogn/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/PeshoVurtoleta/lite-loglogn/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/PeshoVurtoleta/lite-loglogn/compare/v0.4.1...v0.5.0

@@ -1,6 +1,6 @@
 # 0011 -- Box-free key guard: an always-Smi pre-check before the universe field
 
-- Status: ACCEPTED (ruled 2026-12-10, Q-BF-1 .. Q-BF-7 all (a); next patch release)
+- Status: ACCEPTED (ruled 2026-12-10, Q-BF-1 .. Q-BF-7 all (a); released in 0.7.1)
 - Severity: S2 (no API or answer change; it fixes the guard form of all five members and the gate that holds it)
 - Date: 2026-12-25
 - Session: Box-free key guard, units G1 (engine), G2 (B/call gate), G3 (docs)
@@ -93,7 +93,8 @@ cost is plausible and not resolved at this n. No other class or method was timed
   pre-guard copy (`test/fixtures/LogLogN-8b8072bd.js`), 19,243 rows, 0 differences, and checks the
   `_lo` value on every constructed instance. The StratifiedBitset rows at U >= 2^31 - 1 (948) are in
   `npm run test:big`.
-- Byte pins: both parity vectors were re-cut to sha256 79cbbcd1.... Four region pins:
+- Byte pins: both parity vectors were re-cut to sha256 79cbbcd1.... The released 0.7.1 file is sha256
+  f3b4d595...: only the VERSION string differs, and the region bytes are the same. Four region pins:
   StratifiedBitset dbdfe7bf... (`parity.json`); the pre-vEB prefix ea149e31..., XFastTrie 67284d04...
   and YFastTrie fcc9988d... (`parity-prefix.json`).
 - Allocation: `test/BoxFreeBcall.test.js` (65 tests, spawned children), with two same-class HeapNumber

@@ -6,6 +6,36 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+No API or answer change.
+
+### Changed
+
+- **Key guard (engine).** The 25 key guards read `!(x <= this._lo) && x >= this._u`. The StratifiedBitset
+  and RoaringSet `successor` bound checks read `!(x < this._lo) && ..`. Same answers.
+  With `_lo` missing or NaN they now fail closed. Before, `add(U)` was accepted, and `successor(U - 1)`
+  with `_lo` deleted answered 1048576 on StratifiedBitset (U = 2^20) and 0 on RoaringSet (U = 2^32)
+  (one probe, 2026-12-27, Node v26.8.2).
+  No public API makes such an instance. All 25 bytecode sizes are unchanged (V8 14.6); vEBTree `add`
+  stays 460 B. Gate: seven tests in `test/BoxFreeParity.test.js`, each old form a must-fail control.
+- **`RoaringSet.runOptimize()`** converts a bitmap to runs by walking run edges. Same output: 1,020
+  bitmaps against the 0.7.1 build in four lanes, 0 differences (REPORTED, no gate: 2026-12-27, Node
+  v26.8.2, host PRELIMINARY); 160 rows against a naive oracle in `test/RoaringRunEdges.test.js`, with 3
+  must-fail mutants (DETERMINISTIC, `npm test`).
+  A new own field, `_lI32`, is an `Int32Array` alias of the slab buffer. It adds no bytes;
+  `byteLength` is unchanged.
+  Allocation (REPORTED, no gate; Node v26.8.2, V8 14.6, arm64, interpreter only, 2026-12-27, host
+  PRELIMINARY, 4 windows of 16 calls): the conversion loop per chunk read 13,808 / 27,728 / 30,576 B
+  before and 0 B after, at 10 / 1,000 / 2,047 runs. The whole method still boxes (for example 54,720 B
+  for 4 chunks at 10 runs, 109,952 B before): the run-count loop above it is unchanged.
+  Time of the whole method, new / old (REPORTED; 2026-12-27, Node v26.8.2, arm64, host QUIET, load1 1.74,
+  one run of 16 child processes, 32 bitmap chunks per call): 0.345 at 1,000 runs per chunk (2.90x faster)
+  and 0.929 at 10, faster in 16 of 16 children at each.
+- **Comments** in `LogLogN.js`: the 0 B claims of the hot methods, the counting set operations and
+  `addRange` name their condition ("in optimized code"), the `runOptimize` comment says that unoptimized
+  code may box, and `_lb16` states its precondition `len >= 1`.
+- The byte pins of the StratifiedBitset, XFastTrie and YFastTrie regions and of the whole file are re-cut
+  (sha256 c465eb08...).
+
 ## [0.7.1] - 2026-12-26
 
 The box-free key guard in all five classes, and 0 B claims that name their condition. No API or answer

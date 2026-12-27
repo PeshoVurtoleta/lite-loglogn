@@ -333,11 +333,11 @@ function mutate(edits) {
     return 'data:text/javascript;base64,' + Buffer.from(text).toString('base64');
 }
 
-const ADD_HEAD = '        if (typeof x !== \'number\' || (x >>> 0) !== x || (x > this._lo && x >= this._u)) throwKey(x, this._u);\n' +
+const ADD_HEAD = '        if (typeof x !== \'number\' || (x >>> 0) !== x || (!(x <= this._lo) && x >= this._u)) throwKey(x, this._u);\n' +
     '        const c = x >>> 16;\n        const m = this._mi(c);\n        const lo = x & 0xFFFF;\n        const k = this._kind[m];\n';
-const DEL_HEAD = '    delete(x) {\n        if (typeof x !== \'number\' || (x >>> 0) !== x || (x > this._lo && x >= this._u)) return false;\n' +
+const DEL_HEAD = '    delete(x) {\n        if (typeof x !== \'number\' || (x >>> 0) !== x || (!(x <= this._lo) && x >= this._u)) return false;\n' +
     '        const c = x >>> 16;\n        const m = this._mi(c);\n';
-const SUCC_HEAD = '        if (this._size === 0 || (x >= this._lo && x + 1 >= this._u)) return undefined;\n        const q = x + 1;\n';
+const SUCC_HEAD = '        if (this._size === 0 || (!(x < this._lo) && x + 1 >= this._u)) return undefined;\n        const q = x + 1;\n';
 const HAS_MID = '        if (k === 6) return true;\n        const lo = x & 0xFFFF;\n        const slot = this._slot[m];\n' +
     '        if (k === 7) return slot === lo;\n';
 const HAS_BMP = '            return (this._lU32[(slot << 11) + (lo >>> 5)] & (1 << (lo & 31))) !== 0;\n';

@@ -1,27 +1,27 @@
 {
   "file": "LogLogN.js",
-  "cut": "sha256:f3b4d5953344eba640a889a40fffcef9bbd9eca2a69bcc81c2438f7662814647",
+  "cut": "sha256:c465eb08eaa6e53d231a3197495ebee42f159172a90064ca6eeeba0531994fef",
   "regions": [
     {
       "name": "prefix",
       "from": "// --- StratifiedBitset (0.2.0)",
       "to": "\n// --- vEBTree (0.5.0)",
-      "bytes": 50787,
-      "sha256": "ea149e31f1d4f32e18d9c0b4666aa954ef9494022f4d47d0ff5ccafb368d686c"
+      "bytes": 50901,
+      "sha256": "361ca0d73ab204d926979447ef1849411161748a99f49eea3456e991e2394ea8"
     },
     {
       "name": "XFastTrie",
       "from": "// --- XFastTrie (0.3.0)",
       "to": "\n// --- ",
-      "bytes": 24631,
-      "sha256": "67284d04bd7f85bbe42a687c596b0dd1e35933d4fc38cc461d19dccc49d51593"
+      "bytes": 24668,
+      "sha256": "867b3d26214ef6983c988c13b5f2fa558a8a121cac6bfbadd2178a449ec5de9c"
     },
     {
       "name": "YFastTrie",
       "from": "// --- YFastTrie (0.4.0)",
       "to": "\n// --- ",
-      "bytes": 17681,
-      "sha256": "fcc9988dc3b563888f5063f14f4e0710168fd1e3f461b8a5b875c2607a08709f"
+      "bytes": 17719,
+      "sha256": "148f40e40b7902dca341b447d7f96e63c3e3f204845a6e5c563176607ea984eb"
     }
   ]
 }

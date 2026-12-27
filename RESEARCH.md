@@ -2109,12 +2109,12 @@ Source: Knuth, The Art of Computer Programming, Volume 4A (Combinatorial Algorit
 tricks and techniques" and its answers, read by the lite-fastbit32 main session from the
 maintainer's PDF. Read: pages 134-169, 186-197 (exercises) and 587-600 (answers); pages 170-185 read later the same
 day by the lite-loglogn main session. NOT read: 7.1.4 (BDDs) / 7.2 on. Ideas only, restated; nothing is copied.
-Nothing here is a PROPOSAL and no source file changed. KN1 is checked against a naive oracle (Probe below); the other
+At the intake nothing here was a PROPOSAL and no source file changed; LEAD KN1 was implemented 2026-12-27 (below). KN1 is checked against a naive oracle (Probe below); the other
 formulas were only read.
 
-- **LEAD KN1: `RoaringSet.runOptimize()` converts a bitmap to runs one BIT at a time.** In each word that is neither 0
-  nor all ones it tests all 32 positions (`for (let b = 0; b < 32; b++)`, LogLogN.js:3249 at 176e8de; :3254 at
-  ba77fd9). The run COUNT just above it is already word-parallel
+- **LEAD KN1: at the intake, `RoaringSet.runOptimize()` converted a bitmap to runs one BIT at a time.** In each word that
+  was neither 0 nor all ones it tested all 32 positions (`for (let b = 0; b < 32; b++)`, LogLogN.js:3249 at 176e8de; :3254 at
+  ba77fd9). The run COUNT just above it was already word-parallel
   (`popcnt32(v & ~((v << 1) | (prev >>> 31)))`).
   - Form: `e = v ^ ((v << 1) | carry)` has a 1 at each run start and at each first 0 after a run. Walk it with
     `e & -e` and `e &= e - 1`; starts and ends alternate, and `carry` (is a run open?) crosses the word boundary.
@@ -2138,12 +2138,12 @@ formulas were only read.
     Steps are the maximum over 60 bitmaps per row. B/call is the interpreter only (Sparkplug, Maglev and TurboFan off),
     one bitmap per row, the mean of 60 calls. The last column is a variant (`kn1i`): the Int32Array view, plus 31 taken
     directly at e = -2^31 and `e ^= 1 << b` in place of `e &= e - 1`. The view alone was not measured.
-  - Finding: the CURRENT loop boxes in the interpreter (Sparkplug not measured): 16 B for each Uint32Array word read
+  - Finding (2026-12-14): the loop of that date boxes in the interpreter (Sparkplug not measured): 16 B for each Uint32Array word read
     with bit 31 set, and (by reading, not isolated) 16 B more when the bit loop computes `v >>> 0` on such a word. The
     README allocation table ("0 B (cold; no new buffer ...)") and the method's "Allocates nothing" comment do not say
     so. Not measured on the shipped method, nor on its run-count loop, which reads the same words.
     (ba77fd9 corrected README.md and LogLogN.d.ts; the method's comment in LogLogN.js, above runOptimize, waits
-    for the KN1 unit, G3-R1.)
+    for the KN1 unit, G3-R1. It was corrected there, 2026-12-27.)
   - Traps: `| 0` after a Uint32Array load is NOT enough in the interpreter (the load boxes first; LEDGER #20's `| 0`
     fix does not cover this). Read through an Int32Array view of the same buffer, and avoid `-e` and `e - 1` at
     e = -2^31 (both leave the 32-bit Smi range). The 0 B column holds for 32-bit Smis only: a pointer-compressed engine
@@ -2153,7 +2153,18 @@ formulas were only read.
   - Kill rule, before any release-grade run (amended by the maintainer 2026-12-14: speed OR allocation). Always: every
     output identical; no loss beyond the A/A band at 10 and at 1,000 runs. Plus at least one of: median >= 1.10x
     faster at 1,000 runs; or 0 B/call for this loop in the interpreter on 32-bit Smis, where the current loop boxes.
-    Otherwise record it here and close it. Still open: nothing is timed yet, and the shipped method is not measured.
+    Otherwise record it here and close it. At the intake nothing was timed, and the shipped method was not measured.
+  - **Implemented 2026-12-27 (KN1 unit).** The edge walk reads a new `Int32Array` alias of the slabs (`_lI32`, no bytes
+    of its own). Same output: 1,020 bitmaps against the 0.7.1 build in four lanes, 0 differences (REPORTED, no
+    gate: 2026-12-27, Node v26.8.2, host PRELIMINARY); 160 rows against a naive oracle (`test/RoaringRunEdges.test.js`, 3 must-fail mutants). Allocation, REPORTED, no gate (Node v26.8.2,
+    V8 14.6, arm64, interpreter only, host PRELIMINARY, 4 windows of 16 calls): conversion loop per chunk 13,808 /
+    27,728 / 30,576 B before and 0 B after, at 10 / 1,000 / 2,047 runs. The whole method still boxes (for example
+    54,720 B for 4 chunks at 10 runs, 109,952 B before): the run-count loop above the walk is unchanged.
+    Timing result: the kill rule is met on both counts, speed and allocation. REPORTED: 2026-12-27, Node v26.8.2,
+    arm64, `quiet-lock run --strict`, host QUIET (load1 1.74, baseline 1.34), one run of 16 child processes, default
+    V8 flags after 40 warm-up calls (tier not traced), the shipped method on 32 bitmap chunks per call. New / old time, median of the 16 per-child ratios: 0.929 at
+    10 runs per chunk (A/A band 2.02%) and 0.345 at 1,000 (2.90x faster; A/A band 0.95%); 16 of 16 children faster at
+    each. Control, the old build with 36 chunks: 1.120 and 1.128, slower in 16 of 16.
 - **Pages 170-185: no second lead.** Prefix xor (page 177, exercise 36) turns edges back into a bitmap, but
   `_promoteRunToBitmap` already fills whole words. The branchless merge (page 181) could fit `_intersectArrayArray`,
   which is cold and already gallops: weak (section 17.5 left that search as it is). The rest is negaFibonacci codes,

@@ -348,7 +348,7 @@ record and are not claimed to pass.
   the branchless body reads `arr[base]` and may return 1, where the 0.6.0 loop returned 0.
   Unreachable through any shipped caller: the 11 call sites pass `len >= 1` or are guarded (`has`:
   `w === 0`), pinned by `test/RoaringLb16.test.js` rows A-3 / B-10. The engine comment waits for
-  the next engine edit.
+  the next engine edit. (It landed 2026-12-27; see the Addendum of that date.)
 - The bytecode figure above supersedes none of the G4 pins (has 452, add 838, ...); it adds `_lb16`.
 - No timing claim is made: speed numbers need the two planned QUIET A/B runs (LEDGER Law 6).
 
@@ -412,3 +412,10 @@ History above is unchanged. This Addendum supersedes the figures named below, fo
 - HAS_TREE 536 -> 546 (<= 640). HAS_CHARGE 662 -> 672 = 455 + 47 + 91 + 79 (<= 766). With a padded
   `_lbRun` or `_mi` the charge is 792, was 782.
 - "`has` is 445 in the shipped engine" above is true of 0.7.0 as published.
+
+## Addendum 2026-12-27 -- `_lb16` comment and the `_lI32` alias (KN1 unit)
+
+- The `len >= 1` precondition of `_lb16` is now a comment above the method in `LogLogN.js`.
+- `runOptimize()` converts a bitmap to runs by walking run edges. Same output.
+- New own field `_lI32`: an `Int32Array` alias of the slab buffer, read by that loop. It has no bytes of
+  its own; `byteLength` is unchanged.

@@ -26,9 +26,9 @@ Each constructor keeps an always-Smi copy of the bound, and `_u` stays for the g
     this._lo = universe <= 1073741824 ? (universe - 1) | 0 : 1073741823;
 
 - The 25 key guards (`has`, `add`, `delete`, `successor`, `predecessor` of the five classes) read
-  `x > this._lo && x >= this._u`.
+  `!(x <= this._lo) && x >= this._u` (form of 2026-12-27; see the Addendum).
 - The StratifiedBitset and RoaringSet `successor` bound checks, which are not key guards, get
-  `x >= this._lo &&` in front.
+  `!(x < this._lo) &&` in front.
 - The cap is 2^30 - 1 because it is a Smi on every engine. 2^31 - 1 was refused (Q-BF-2): on a
   31-bit-Smi engine `_lo` would be a HeapNumber for U > 2^30.
 
@@ -105,7 +105,7 @@ cost is plausible and not resolved at this n. No other class or method was timed
   of StratifiedBitset and RoaringSet, interpreter and Sparkplug), pinned at exactly 16.00.
 - The judge also requires exit code 0, exactly one well-formed END line (each with a must-fail
   transcript) and a Smi `_lo`.
-- Slip control: a copy of `LogLogN.js` with all 25 guards `x >= this._lo` must fail 5 named rows per
+- Slip control: a copy of `LogLogN.js` with all 25 guards `!(x < this._lo)` must fail 5 named rows per
   class in the interpreter. In place of `LogLogN.js` it fails 15 of the 65 tests; the gate before the
   fix passed it 51 / 51.
 - Revert: with the pre-guard build in place of `LogLogN.js`, 21 of the 65 tests fail, with 244 named
@@ -132,3 +132,21 @@ cost is plausible and not resolved at this n. No other class or method was timed
 - ADR 0009: vEBTree `successor` / `predecessor` 850 / 838 B are now 860 / 848 B. The L6 pins (prefix
   cut at 25a7ad1, `parity.json` untouched) are replaced by the re-cut vectors above.
 - ADR 0010: see its Addendum 2026-12-25.
+
+## Addendum 2026-12-27 -- fail-closed guard form (KN1 unit)
+
+History above is unchanged, except the current-form sentences in Decision and in the slip control.
+This Addendum supersedes the byte pins named below.
+
+- The 25 key guards read `!(x <= this._lo) && x >= this._u`. The StratifiedBitset and RoaringSet
+  `successor` bound checks read `!(x < this._lo) && ..` (ruled by the maintainer 2026-12-27). Same answers.
+- Why: with `_lo` missing or NaN the old form skipped the range check (LEDGER #79). `add(U)` was accepted,
+  and `successor(U - 1)` with `_lo` deleted answered 1048576 on StratifiedBitset (U = 2^20) and 0 on
+  RoaringSet (U = 2^32). Now they fail closed. No public API makes such an instance.
+- All 25 bytecode sizes are unchanged (V8 14.6); vEBTree `add` stays 460 B.
+- Gates: `test/BoxFreeParity.test.js` holds the broken-`_lo` cells and a text census. In StratifiedBitset
+  and RoaringSet the bound check also covers `successor(x >= U)`, so the census, not a behavior row,
+  holds those two key guards.
+- Byte pins: both parity vectors were re-cut to sha256 c465eb08..., the build after 0.7.1. Four region
+  pins: StratifiedBitset 73a8d7e7... (`parity.json`); the pre-vEB prefix 361ca0d7..., XFastTrie
+  867b3d26... and YFastTrie 148f40e4... (`parity-prefix.json`).

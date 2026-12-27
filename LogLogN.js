@@ -54,7 +54,7 @@
  * XFastTrie update (a borrow two: an inner add, then an inner delete)),
  * O(log log U) has / add / delete / successor / predecessor and O(1) min / max
  * (vEBTree; no hashing, no amortized step), worst-case unless labelled
- * expected / amortized -- and allocates ZERO bytes after construction.
+ * expected / amortized -- and allocates ZERO bytes after construction in optimized code (keys < 2^30; see each class).
  *
  * The SPACE price is a co-headline, stated on every member with the same
  * prominence as the time bound (vEB O(U), x-fast O(n*w), y-fast O(n),
@@ -116,8 +116,8 @@ function throwKey(x, u) {
  * Cost (words of `_bits` read R / written Wr; Lc = levels): has R=1; add/delete
  * R=Wr <= Lc (1 + levels whose word changed emptiness) when the key changes, else
  * R=1 Wr=0 (no-op); successor/predecessor R <= 2Lc-1; min/max R=Lc (1 if empty).
- * Hot methods allocate 0 bytes; a returned key >= 2^31 (>= 2^30 on a pointer-
- * compressed engine) may box as a HeapNumber when the call is not inlined.
+ * Hot methods allocate 0 bytes in optimized code; a returned key >= 2^31 (>= 2^30 on a
+ * pointer-compressed engine) may box as a HeapNumber when the call is not inlined.
  * successor / predecessor are STRICT (> x / < x). -0 aliases key 0. A bad key
  * (not a number, not an integer in [0, U)) touches no word: has/delete -> false,
  * successor/predecessor -> undefined, add -> RangeError.
@@ -166,13 +166,13 @@ export class StratifiedBitset {
 
     /** @param {number} x @returns {boolean} */
     has(x) {
-        if (typeof x !== 'number' || (x >>> 0) !== x || (x > this._lo && x >= this._u)) return false;
+        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && x >= this._u)) return false;
         return (this._bits[x >>> 5] & (1 << (x & 31))) !== 0;
     }
 
     /** @param {number} x @returns {this} throws RangeError on a bad key (no state touched) */
     add(x) {
-        if (typeof x !== 'number' || (x >>> 0) !== x || (x > this._lo && x >= this._u)) throwKey(x, this._u);
+        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && x >= this._u)) throwKey(x, this._u);
         const b = this._bits;
         const o = this._off;
         const t = this._top;
@@ -197,7 +197,7 @@ export class StratifiedBitset {
 
     /** @param {number} x @returns {boolean} true if x was present */
     delete(x) {
-        if (typeof x !== 'number' || (x >>> 0) !== x || (x > this._lo && x >= this._u)) return false;
+        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && x >= this._u)) return false;
         const b = this._bits;
         const o = this._off;
         const t = this._top;
@@ -222,9 +222,9 @@ export class StratifiedBitset {
 
     /** Smallest key > x, or undefined. @param {number} x @returns {number|undefined} */
     successor(x) {
-        if (typeof x !== 'number' || (x >>> 0) !== x || (x > this._lo && x >= this._u)) return undefined;
+        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && x >= this._u)) return undefined;
         let i = x + 1;
-        if (x >= this._lo && i >= this._u) return undefined;
+        if (!(x < this._lo) && i >= this._u) return undefined;
         const b = this._bits;
         const o = this._off;
         let p = i >>> 5;
@@ -254,7 +254,7 @@ export class StratifiedBitset {
 
     /** Largest key < x, or undefined. @param {number} x @returns {number|undefined} */
     predecessor(x) {
-        if (typeof x !== 'number' || (x >>> 0) !== x || (x > this._lo && x >= this._u)) return undefined;
+        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && x >= this._u)) return undefined;
         if (x === 0) return undefined;
         const b = this._bits;
         const o = this._off;
@@ -409,9 +409,9 @@ function throwFull(c) {
  * REPORTED in _q).
  *
  * Queries are O(log log U); delete is O(w) worst-case, add expected O(w) (a stall
- * reseeds one level: up to 32 passes, O(C) each). Hot methods allocate 0
- * bytes; a returned key >= 2^31 on Node (>= 2^30 on Chrome / Electron, pointer-
- * compressed) may box as a HeapNumber when the call is not inlined.
+ * reseeds one level: up to 32 passes, O(C) each). Hot methods allocate 0 bytes
+ * in optimized code; a returned key >= 2^31 on Node (>= 2^30 on Chrome /
+ * Electron, pointer-compressed) may box as a HeapNumber when the call is not inlined.
  * successor / predecessor are STRICT (> x / < x). -0 aliases key 0. A bad key
  * touches nothing: has / delete -> false, successor / predecessor -> undefined,
  * add -> RangeError. add of a NEW key at size === capacity -> RangeError, nothing
@@ -588,14 +588,14 @@ export class XFastTrie {
 
     /** @param {number} x @returns {boolean} */
     has(x) {
-        if (typeof x !== 'number' || (x >>> 0) !== x || (x > this._lo && x >= this._u)) return false;
+        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && x >= this._u)) return false;
         this._q[0] = x;
         return this._slot(this._w) >= 0;
     }
 
     /** @param {number} x @returns {this} throws RangeError on a bad key or when full (no state touched) */
     add(x) {
-        if (typeof x !== 'number' || (x >>> 0) !== x || (x > this._lo && x >= this._u)) throwKey(x, this._u);
+        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && x >= this._u)) throwKey(x, this._u);
         const q = this._q;
         q[0] = x;
         const w = this._w;
@@ -633,7 +633,7 @@ export class XFastTrie {
 
     /** @param {number} x @returns {boolean} true if x was present */
     delete(x) {
-        if (typeof x !== 'number' || (x >>> 0) !== x || (x > this._lo && x >= this._u)) return false;
+        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && x >= this._u)) return false;
         const q = this._q;
         q[0] = x;
         const w = this._w;
@@ -671,7 +671,7 @@ export class XFastTrie {
 
     /** Smallest key > x, or undefined. @param {number} x @returns {number|undefined} */
     successor(x) {
-        if (typeof x !== 'number' || (x >>> 0) !== x || (x > this._lo && x >= this._u)) return undefined;
+        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && x >= this._u)) return undefined;
         this._q[0] = x;
         const s = this._slot(this._w);
         const sl = s >= 0 ? this._next[this._tmin[s]] : this._near();
@@ -680,7 +680,7 @@ export class XFastTrie {
 
     /** Largest key < x, or undefined. @param {number} x @returns {number|undefined} */
     predecessor(x) {
-        if (typeof x !== 'number' || (x >>> 0) !== x || (x > this._lo && x >= this._u)) return undefined;
+        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && x >= this._u)) return undefined;
         this._q[0] = x;
         const s = this._slot(this._w);
         const pl = this._prev[s >= 0 ? this._tmin[s] : this._near()];
@@ -1045,7 +1045,7 @@ function throwYFull(c) {
  * both (borrow), an inner add expected O(w)) is amortized (a merge can be
  * followed at once by one split of the merged bucket; a split or borrow
  * leaves each bucket it touches Omega(w) updates from its next restructure).
- * Hot methods allocate 0 bytes for keys < 2^30; a returned key >= 2^31 on Node
+ * Hot methods allocate 0 bytes in optimized code for keys < 2^30; a returned key >= 2^31 on Node
  * (>= 2^30 on Chrome / Electron) may box when the call is not inlined, and a
  * rep >= 2^31 passed to the inner add / delete of a split / merge / borrow may
  * box (cold path). successor / predecessor are STRICT (> x / < x). -0 aliases
@@ -1148,7 +1148,7 @@ export class YFastTrie {
 
     /** @param {number} x @returns {boolean} */
     has(x) {
-        if (typeof x !== 'number' || (x >>> 0) !== x || (x > this._lo && x >= this._u)) return false;
+        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && x >= this._u)) return false;
         this._x._q[0] = x;
         const f = this._loc();
         const s = this._bn[f];
@@ -1159,7 +1159,7 @@ export class YFastTrie {
 
     /** @param {number} x @returns {this} throws RangeError on a bad key or when full (no state touched) */
     add(x) {
-        if (typeof x !== 'number' || (x >>> 0) !== x || (x > this._lo && x >= this._u)) throwKey(x, this._u);
+        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && x >= this._u)) throwKey(x, this._u);
         this._x._q[0] = x;
         let f = this._loc();
         const bn = this._bn;
@@ -1188,7 +1188,7 @@ export class YFastTrie {
 
     /** @param {number} x @returns {boolean} true if x was present */
     delete(x) {
-        if (typeof x !== 'number' || (x >>> 0) !== x || (x > this._lo && x >= this._u)) return false;
+        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && x >= this._u)) return false;
         this._x._q[0] = x;
         const f = this._loc();
         const bn = this._bn;
@@ -1209,7 +1209,7 @@ export class YFastTrie {
 
     /** Smallest key > x, or undefined. @param {number} x @returns {number|undefined} */
     successor(x) {
-        if (typeof x !== 'number' || (x >>> 0) !== x || (x > this._lo && x >= this._u)) return undefined;
+        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && x >= this._u)) return undefined;
         this._x._q[0] = x;
         const f = this._loc();
         const s = this._bn[f];
@@ -1225,7 +1225,7 @@ export class YFastTrie {
 
     /** Largest key < x, or undefined. @param {number} x @returns {number|undefined} */
     predecessor(x) {
-        if (typeof x !== 'number' || (x >>> 0) !== x || (x > this._lo && x >= this._u)) return undefined;
+        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && x >= this._u)) return undefined;
         this._x._q[0] = x;
         const f = this._loc();
         const k = this._k;
@@ -1450,7 +1450,7 @@ function vebWords(w) {
  *   no predecessor of j falls back to that node's min (no read).
  * - min / max: 0 reads when empty; else the root's slot (1 read), or a scan of
  *   a root leaf (U <= 256).
- * Hot methods (the 7 above) allocate 0 bytes; a returned key >= 2^31 (>= 2^30
+ * Hot methods (the 7 above) allocate 0 bytes in optimized code; a returned key >= 2^31 (>= 2^30
  * on a pointer-compressed engine) may box as a HeapNumber when the call is not
  * inlined. successor / predecessor are STRICT (> x / < x). -0 aliases key 0. A
  * bad key (not a number, not an integer in [0, U)) touches no column: has /
@@ -1522,7 +1522,7 @@ export class vEBTree {
 
     /** @param {number} x @returns {boolean} */
     has(x) {
-        if (typeof x !== 'number' || (x >>> 0) !== x || (x > this._lo && x >= this._u)) return false;
+        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && x >= this._u)) return false;
         const t = this._t;
         const g = this._g;
         let b = 0;
@@ -1542,7 +1542,7 @@ export class vEBTree {
 
     /** @param {number} x @returns {this} throws RangeError on a bad key (no state touched) */
     add(x) {
-        if (typeof x !== 'number' || (x >>> 0) !== x || (x > this._lo && x >= this._u)) throwKey(x, this._u);
+        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && x >= this._u)) throwKey(x, this._u);
         const t = this._t;
         const g = this._g;
         let b = 0;
@@ -1597,7 +1597,7 @@ export class vEBTree {
 
     /** @param {number} x @returns {boolean} true if x was present */
     delete(x) {
-        if (typeof x !== 'number' || (x >>> 0) !== x || (x > this._lo && x >= this._u)) return false;
+        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && x >= this._u)) return false;
         const t = this._t;
         const g = this._g;
         const q = this._p;
@@ -1737,7 +1737,7 @@ export class vEBTree {
 
     /** Smallest key > x, or undefined. @param {number} x @returns {number|undefined} */
     successor(x) {
-        if (typeof x !== 'number' || (x >>> 0) !== x || (x > this._lo && x >= this._u)) return undefined;
+        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && x >= this._u)) return undefined;
         if (this._size === 0) return undefined;
         const t = this._t;
         const g = this._g;
@@ -1839,7 +1839,7 @@ export class vEBTree {
 
     /** Largest key < x, or undefined. @param {number} x @returns {number|undefined} */
     predecessor(x) {
-        if (typeof x !== 'number' || (x >>> 0) !== x || (x > this._lo && x >= this._u)) return undefined;
+        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && x >= this._u)) return undefined;
         if (this._size === 0) return undefined;
         const t = this._t;
         const g = this._g;
@@ -2095,7 +2095,7 @@ function throwRRange(lo, hi, u) {
  * 31,656.
  *
  * Hot methods (has / add / delete / successor / predecessor / min / max)
- * allocate 0 bytes for keys < 2^30; a returned key >= 2^31 (>= 2^30 on a
+ * allocate 0 bytes in optimized code for keys < 2^30; a returned key >= 2^31 (>= 2^30 on a
  * pointer-compressed engine) may box as a HeapNumber when the call is not
  * inlined. successor / predecessor are STRICT (> x / < x). -0 aliases key 0. A
  * bad key (not a number, not an integer in [0, U)) touches nothing: has /
@@ -2187,6 +2187,9 @@ export class RoaringSet {
         // offset LUT, LUT_S Uint16 per large slot (the _conv spare included); valid only while the slot holds an
         // array container (built at every entry into kind 2, kept by add / delete in place, dead after an exit)
         this._lLut = new Uint16Array(totalLarge * LUT_S);
+        // signed alias of the slabs (no bytes of its own), read by runOptimize() only: on a 32-bit-Smi engine an
+        // Int32Array load of a word with bit 31 set is a Smi, a Uint32Array load is not
+        this._lI32 = new Int32Array(slabBuf);
     }
 
     get size() { return this._size; }
@@ -2436,6 +2439,7 @@ export class RoaringSet {
         return (i << 5) | (31 - Math.clz32(v));
     }
 
+    /** Precondition len >= 1: at len 0 it reads arr[base] and may return 1, not 0 (ADR 0010). */
     _lb16(arr, base, len, lo) {
         let b = 0;
         let w = len;
@@ -2608,7 +2612,7 @@ export class RoaringSet {
     }
 
     has(x) {
-        if (typeof x !== 'number' || (x >>> 0) !== x || (x > this._lo && x >= this._u)) return false;
+        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && x >= this._u)) return false;
         const c = x >>> 16;
         const m = this._mi(c);
         const k = this._kind[m];
@@ -2643,7 +2647,7 @@ export class RoaringSet {
     }
 
     add(x) {
-        if (typeof x !== 'number' || (x >>> 0) !== x || (x > this._lo && x >= this._u)) throwKey(x, this._u);
+        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && x >= this._u)) throwKey(x, this._u);
         const c = x >>> 16;
         const m = this._mi(c);
         const lo = x & 0xFFFF;
@@ -2714,7 +2718,7 @@ export class RoaringSet {
     }
 
     delete(x) {
-        if (typeof x !== 'number' || (x >>> 0) !== x || (x > this._lo && x >= this._u)) return false;
+        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && x >= this._u)) return false;
         const c = x >>> 16;
         const m = this._mi(c);
         const k = this._kind[m];
@@ -2786,8 +2790,8 @@ export class RoaringSet {
     }
 
     successor(x) {
-        if (typeof x !== 'number' || (x >>> 0) !== x || (x > this._lo && x >= this._u)) return undefined;
-        if (this._size === 0 || (x >= this._lo && x + 1 >= this._u)) return undefined;
+        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && x >= this._u)) return undefined;
+        if (this._size === 0 || (!(x < this._lo) && x + 1 >= this._u)) return undefined;
         const q = x + 1;
         let c = q >>> 16;
         const m = this._mi(c);
@@ -2827,7 +2831,7 @@ export class RoaringSet {
     }
 
     predecessor(x) {
-        if (typeof x !== 'number' || (x >>> 0) !== x || (x > this._lo && x >= this._u)) return undefined;
+        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && x >= this._u)) return undefined;
         if (this._size === 0 || x === 0) return undefined;
         const q = x - 1;
         let c = q >>> 16;
@@ -3166,7 +3170,7 @@ export class RoaringSet {
      * array when it holds <= 4,096 keys and fewer than 2 x runs keys, else runs (small runs when <= 32 runs and a
      * small slot is free) when runs <= 2,047, else it stays a bitmap; a runs chunk moves to small runs when <= 32
      * runs and a small slot is free, else to an array when 2 x keys < 4 x runs. A second call changes no chunk.
-     * Allocates nothing, never throws. Returns this.
+     * No new buffer; unoptimized code may box HeapNumbers on bitmap words. Never throws. Returns this.
      * @returns {this}
      */
     runOptimize() {
@@ -3233,36 +3237,33 @@ export class RoaringSet {
                     const dst = toSmall ? this._sFree[--this._sTop] : this._conv;
                     const out = toSmall ? this._sData : u16;
                     const b16 = toSmall ? dst << 6 : dst << 12;
+                    // Edge walk (Knuth, TAOCP 4A, 7.1.3): e has a 1 at each run start and at each first 0 after a run.
+                    // open is -1 while a run crosses into word w, else 0: also the value of a word with no edge.
+                    const i32 = this._lI32;
                     let rOut = 0;
-                    let inRun = false;
                     let rStart = 0;
+                    let open = 0;
                     for (let w = 0; w < 2048; w++) {
-                        const v = u32[wBase + w];
-                        if (v === 0) {
-                            if (inRun) {
+                        const v = i32[wBase + w];
+                        if (v === open) continue;
+                        let e = v ^ ((v << 1) | (open & 1));
+                        do {
+                            // e === -2^31 is taken directly: -e would leave the 32-bit Smi range
+                            const b = e === -2147483648 ? 31 : 31 - Math.clz32(e & -e);
+                            const p = (w << 5) | b;
+                            if (open === 0) {
+                                rStart = p;
+                                open = -1;
+                            } else {
                                 out[b16 + (rOut << 1)] = rStart;
-                                out[b16 + (rOut << 1) + 1] = (w << 5) - 1 - rStart;
+                                out[b16 + (rOut << 1) + 1] = p - 1 - rStart;
                                 rOut++;
-                                inRun = false;
+                                open = 0;
                             }
-                            continue;
-                        }
-                        if (v === 0xFFFFFFFF) {
-                            if (!inRun) { rStart = w << 5; inRun = true; }
-                            continue;
-                        }
-                        for (let b = 0; b < 32; b++) {
-                            const set = ((v >>> b) & 1) !== 0;
-                            if (set && !inRun) { rStart = (w << 5) | b; inRun = true; }
-                            else if (!set && inRun) {
-                                out[b16 + (rOut << 1)] = rStart;
-                                out[b16 + (rOut << 1) + 1] = ((w << 5) | b) - 1 - rStart;
-                                rOut++;
-                                inRun = false;
-                            }
-                        }
+                            e ^= 1 << b;
+                        } while (e !== 0);
                     }
-                    if (inRun) {
+                    if (open !== 0) {
                         out[b16 + (rOut << 1)] = rStart;
                         out[b16 + (rOut << 1) + 1] = 65535 - rStart;
                         rOut++;
@@ -3510,7 +3511,7 @@ export class RoaringSet {
      * Cold, O(chunks both sets hold). True iff the two sets share at least one key (stops at the first
      * shared key). `other` must be a RoaringSet of the same universe (either layout, a direct x paged pair
      * included; any pageBits): otherwise TypeError (not a RoaringSet) or RangeError (universe mismatch).
-     * Neither set changes. Allocates nothing.
+     * Neither set changes. In optimized code allocates nothing.
      * @param {RoaringSet} other
      * @returns {boolean}
      */
@@ -3536,7 +3537,7 @@ export class RoaringSet {
 
     /**
      * Cold, O(chunks both sets hold). |this AND other|. Same `other` contract as intersects(). Neither set
-     * changes. Allocates nothing for counts < 2^30; a count >= 2^31 on Node (>= 2^30 pointer-compressed)
+     * changes. In optimized code allocates nothing for counts < 2^30; a count >= 2^31 on Node (>= 2^30 pointer-compressed)
      * returns boxed (expected, not measured).
      * @param {RoaringSet} other
      * @returns {number}
@@ -3881,7 +3882,7 @@ export class RoaringSet {
      * returns a small slot afterwards, the first chunk can end as a large-slot array (n < 2r) where small runs
      * would fit; `runOptimize()` keeps that array. Precounts the slots and pages it needs and throws
      * RangeError before any write if the pools cannot hold them (set unchanged); a bad bound throws
-     * RangeError with nothing touched. Allocates nothing for bounds < 2^30; a bound >= 2^31 boxes at a
+     * RangeError with nothing touched. In optimized code allocates nothing for bounds < 2^30; a bound >= 2^31 boxes at a
      * non-inlined call site (as has). Returns this.
      * @param {number} lo first key
      * @param {number} hi one past the last key

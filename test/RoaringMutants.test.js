@@ -143,8 +143,8 @@ const ROWS = [
     ['ve-m6', 'small demote ignores the pool', 'len - 1 <= DEMOTE_SMALL && this._sTop > 0', 'len - 1 <= DEMOTE_SMALL', 'fuzz'],
     // ---- base-defect fixes (B1a, B1b, B1, B2a, B2b) ----
     ['B1a', '_lastChunk word load drops bit 31',
-        '        v = t[i] | 0;\n        return (i << 5) | (31 - Math.clz32(v));\n    }\n\n    _lb16',
-        '        v = t[i] & 0x7FFFFFFF;\n        return (i << 5) | (31 - Math.clz32(v));\n    }\n\n    _lb16', 'fuzz'],
+        '        v = t[i] | 0;\n        return (i << 5) | (31 - Math.clz32(v));\n    }\n\n    /** Precondition len >= 1',
+        '        v = t[i] & 0x7FFFFFFF;\n        return (i << 5) | (31 - Math.clz32(v));\n    }\n\n    /** Precondition len >= 1', 'fuzz'],
     ['B1b', '_bmpPrevLEQ word load drops bit 31',
         '        v = u32[wBase + wIdx] | 0;', '        v = u32[wBase + wIdx] & 0x7FFFFFFF;', 'fuzz'],
     ['B1', 'fix-1 site value (_prevChunk L1 load | 1)',

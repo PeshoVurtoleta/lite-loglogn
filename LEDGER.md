@@ -9,7 +9,7 @@ cleared.*
 Numbering note: entries are numbered once, in section order (A #1-#16, B #17-#29, C #30-#39, D
 #40-#46, #54); #55 is at the end of section A; #47-#51 are the 2026-11-06 pre-release audit (end of
 section B); #52 and #53 are in section C (after #39). #56 and #57 are at the end of section B (after #51); #58 is at the end of
-section C (after #53). #59 is at the end of section A (after #55); #60 at the end of section B (after #57); #61 and #62 at the end of section C (after #58). #65 and #66 are at the end of section B (after #60, under "Pre-release audit 2026-12-07"); #67 at the end of section C (after #62); #68 at the end of section D (after #54); #69 at the end of section C (after #67). #63 and #64 are the audit fix burst's batch b (both section B, placed after #66). #70, #71 and #72 are at the end of section D (after #68). #73 is at the end of section C (after #69). #74 and #76 are at the end of section D (after #72, in that order); #75 is at the end of section C (after #73). #77-#80 are the 2026-12-26 pre-release audit (end of section B, after #64, under its own heading). A new entry takes the next free number (#81 on) and is placed at the end of its
+section C (after #53). #59 is at the end of section A (after #55); #60 at the end of section B (after #57); #61 and #62 at the end of section C (after #58). #65 and #66 are at the end of section B (after #60, under "Pre-release audit 2026-12-07"); #67 at the end of section C (after #62); #68 at the end of section D (after #54); #69 at the end of section C (after #67). #63 and #64 are the audit fix burst's batch b (both section B, placed after #66). #70, #71 and #72 are at the end of section D (after #68). #73 is at the end of section C (after #69). #74 and #76 are at the end of section D (after #72, in that order); #75 is at the end of section C (after #73). #77-#80 are the 2026-12-26 pre-release audit (end of section B, after #64, under its own heading). #81 is at the end of section D (after #76). A new entry takes the next free number (#82 on) and is placed at the end of its
 section; existing numbers never move. Commit ids are as on `main` after the maintainer's
 message rewrites (see #42); a pre-rewrite id appears only in #42, as the id that moved
 (a57c46f, f480ab4, 5601706 are not on main). `.handoff/` is gitignored: its paths resolve in
@@ -28,7 +28,7 @@ vEB PLAN A9, vEB PLAN C-19).
 1. **A gate fails open until a control proves it closed.** Every checker row needs a control
    that fails on that row alone; an unknown kind, a NaN, a write undone before the compare, a
    crashed or timed-out mutant is a FAIL, never a pass. An exemption outlives the line it
-   excused unless a must-fail deletes it with that line. *(#22, #23, #24, #25, #26, #28, #49, #60, #61, #63, #64, #70, #71, #72, #75, #77, #79, #80)*
+   excused unless a must-fail deletes it with that line. *(#22, #23, #24, #25, #26, #28, #49, #60, #61, #63, #64, #70, #71, #72, #75, #77, #79, #80, #81)*
 2. **An expected value never comes from the thing it checks.** Not from the code or list under
    test, not from a constant, not from one PRNG stream that also draws the ops. *(#27, #46, #70)*
 3. **Bytes in a hot body are the budget.** A dead exit, an inline `instanceof`, an early reject
@@ -407,7 +407,7 @@ Both auditors: 3 of the 8 (T1, T3, T4); Opus only 1 (T2); Fable only 4 (T5, T6, 
 15 again. The fixes land in the audit fix burst 2026-12-07 (no commit id yet; builds are named
 by file sha8). Sources: audit/2026-12-07/TRIAGE.md, opus-5.5_FINDINGS.md, fable-5.2_FINDINGS.md.
 
-### #65 -- A branchless rewrite changed a private helper outside its callers' domain *(FIXED in docs 2026-12-07, audit fix burst; engine comment waits)*
+### #65 -- A branchless rewrite changed a private helper outside its callers' domain *(FIXED in docs 2026-12-07, audit fix burst; engine comment landed 2026-12-27, KN1 unit)*
 - `_lb16(arr, base, len, lo)` at `len` 0: the v0.6.0 loop returned 0, the branchless body (Batch A,
   4954cc0) reads `arr[base]` and may return 1. Found by both auditors (opus-5.5-4 = fable-5.2-4,
   T4, INFO); unreachable: all 11 call sites pass `len >= 1` or are guarded (`has`: `w === 0`).
@@ -416,6 +416,7 @@ by file sha8). Sources: audit/2026-12-07/TRIAGE.md, opus-5.5_FINDINGS.md, fable-
 - Ruled "Docs + LEDGER, no engine edit" (maintainer, 2026-12-07): the `len >= 1` precondition is
   written in ADR 0010 (Addendum 2026-11-09); the one-line engine comment waits for the next engine
   edit (LogLogN.js stays c435f38c).
+- Landed 2026-12-27 (KN1 unit): the comment is above `_lb16` in LogLogN.js.
 - Rule: a rewrite's parity is proven over the old function's whole domain, or the narrower domain
   is written where the contract lives (the ADR), not only in a source census
   (`test/RoaringLb16.test.js` rows A-3 / B-10 pin the call sites).
@@ -475,7 +476,7 @@ by file sha8). Sources: audit/2026-12-07/TRIAGE.md, opus-5.5_FINDINGS.md, fable-
 - Sources: audit/2026-12-26/TRIAGE.md T1; fable-5.2_FINDINGS.md (fable-5.2-1); opus-5.6_FINDINGS.md (opus-5.6-3);
   audit/2026-12-26/triage/logs/ (repro.log, m1b-paged.log, m1b-mutants.log).
 
-### #78 -- A limit that named one engine read as "not on yours" *(FOUND 2026-12-26, pre-release audit, both auditors; T2 / T8, LOW; docs fixed 2026-12-26)*
+### #78 -- A limit that named one engine read as "not on yours" *(FOUND 2026-12-26, pre-release audit, both auditors; T2 / T8, LOW; docs fixed 2026-12-26; engine comments landed 2026-12-27, KN1 unit)*
 - `LogLogN.d.ts` and ADR 0011 said "unoptimized code on a 31-bit-Smi engine may still allocate elsewhere". Node (32-bit Smi) does too: an
   unoptimized read of a `Uint32Array` word >= 2^31 boxes a 16 B HeapNumber, 16 or 32 B per call measured (a StratifiedBitset word with bit 31 set, the empty vEBTree header,
   a RoaringSet bitmap word); the 0.7.0 engine reads the same.
@@ -483,15 +484,22 @@ by file sha8). Sources: audit/2026-12-07/TRIAGE.md, opus-5.5_FINDINGS.md, fable-
   from a path that never reads the trigger says nothing about the trigger.
 - The older "hot methods allocate 0 bytes" sentences had the same hole; only `runOptimize` had been corrected. README, llms.txt and
   `LogLogN.d.ts` now say "in optimized code"; the comments in LogLogN.js wait for the next engine edit.
+- Landed 2026-12-27 (KN1 unit): those comments now say "in optimized code". The same unit changed the
+  bitmap -> runs loop of `runOptimize()` (RESEARCH.md section 24). Its timing result: the kill
+  rule is met (RESEARCH.md section 24).
 - Rule (Law 9, Law 8): a limit names its mechanism, or no engine at all; a 0 B claim names the condition it was measured in.
 - Sources: audit/2026-12-26/TRIAGE.md T2, T8 and "Rulings"; fable-5.2_FINDINGS.md (fable-5.2-2, -6); opus-5.6_FINDINGS.md (opus-5.6-1);
   audit/2026-12-26/triage/logs/repro.log.
 
-### #79 -- A cheap pre-check in front of a guard turned fail-closed into fail-open *(FOUND 2026-12-26, pre-release audit, Fable 5.2; T6, INFO; fix ruled for the next engine edit)*
+### #79 -- A cheap pre-check in front of a guard turned fail-closed into fail-open *(FOUND 2026-12-26, pre-release audit, Fable 5.2; T6, INFO; FIXED 2026-12-27, KN1 unit)*
 - `x > this._lo && x >= this._u` skips the range check when `_lo` is missing: `x > undefined` is false for every x. With `_lo` deleted by
   hand, `add(U)` is accepted on all five classes; the 0.7.0 engine throws RangeError. No public API makes such an instance.
 - `!(x <= this._lo) && x >= this._u` falls back to the old compare. The auditor measured the same 25 bytecode sizes and 64 / 64 box-free
   tests with it (fable-5.2/work/mut/alt; not re-run in the triage).
+- Fixed 2026-12-27 (KN1 unit): the 25 key guards read `!(x <= this._lo) && x >= this._u`. The same class
+  was open in the StratifiedBitset and RoaringSet `successor` bound checks: with `_lo` deleted,
+  `successor(U - 1)` answered 1048576 (U = 2^20) and 0 (U = 2^32). They read `!(x < this._lo) && ..` now.
+  Gate: `test/BoxFreeParity.test.js`.
 - Rule (Law 1): write a fast accept as "accept only if the test is true", never as "check only if the test is true": undefined and NaN
   must land on the slow, checking side.
 - Sources: audit/2026-12-26/TRIAGE.md T6 and "Rulings"; fable-5.2_FINDINGS.md (fable-5.2-4); audit/2026-12-26/triage/logs/repro.log.
@@ -914,3 +922,11 @@ by file sha8). Sources: audit/2026-12-07/TRIAGE.md, opus-5.5_FINDINGS.md, fable-
   own provenance header.
 - Sources: `.handoff/PLAN-boxfree-g3.md` O-A, G3-A1, G3-A3; test/Bench.test.mjs:1583;
   benchmark/Matrix.mjs:24-25; `.handoff/evidence/boxfree-impl/g3/sweep-cites.md`.
+
+### #81 -- An anchor sweep for an inserted line read only one side of the insertion *(FOUND 2026-12-27, KN1 unit, first run)*
+- The unit added a comment line above `_lb16`. The pins sweep looked for anchors that START at the
+  signature. It missed mutant B1a in `test/RoaringMutants.test.js`, whose anchor ENDS in the signature.
+- The first run found it: 3 reds. The anchor now ends at the new comment line.
+- Rule (Law 1): for an inserted line, grep the text on BOTH sides of the insertion point.
+- Sources: `.handoff/evidence/kn1/sweep-pins.md`; `.handoff/evidence/kn1/r1/roaring.log`;
+  `test/RoaringMutants.test.js` row B1a.

@@ -462,8 +462,11 @@ measurements" below (REPORTED, gates nothing).
   0.00 B/call except successor of StratifiedBitset and RoaringSet at x === _lo in the interpreter and Sparkplug, pinned at 16.00
   with a HeapNumber universe alive. Limits: one path per key and method (real inserts, removals, container kinds, paged layout
   not measured), x === 2^30 - 1 on U > 2^30 and Uint32Array words >= 2^31 not measured, a box in fmix32 or in a helper at
-  Maglev can be missed, a >= slip shows at interpreter and Sparkplug only, red on an engine without 32-bit Smis and 16 B boxes,
-  TurboFan not measured).
+  Maglev can be missed, a guard slipped to !(x < this._lo) shows at interpreter and Sparkplug only, red on an engine without
+  32-bit Smis and 16 B boxes, TurboFan not measured), and the runOptimize() allocation gate (test/RoaringRunAlloc.test.js:
+  the exact bytes of one whole interpreted call on three one-chunk bitmaps, 0 / 3,200 / 4,800 B; two must-fail builds, without
+  the Int32Array read and without the -2^31 branch. Limits: the sum of both loops, not which loop boxes; no other tier, no
+  bitmap -> array path, one chunk, direct layout; red on an engine without 32-bit Smis).
   `npm run torture`: T0 2,000,000 ops at U = 2^20 -> 0 B/op, gc major 0 / minor 0;
   XFastTrie lanes X0-X4 (QUIET verify run 2026-10-22, load1 1.32, baseline
   2.21, 12 cores, Node v26.8.2, 1 run): 2,000,000 ops at U = 2^20 and U = 2^30

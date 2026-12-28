@@ -6,7 +6,8 @@
  * carries a hand-derived literal run list; the oracle is checked against the literal, so the oracle is tested too.
  * Compared per chunk: _runs + 1 FIRST, then kind, the raw (start, length - 1) pairs, and size.
  *
- * Layout read (frozen 188941d): kind 4 runs = 4096-Uint16 slot of _lU16, kind 5 smallRuns = 64-Uint16 slot of _sData.
+ * Layout read (frozen 188941d / f3b4d595): kind 4 runs = 4096-Uint16 slot of _lU16,
+ * kind 5 smallRuns = 64-Uint16 slot of _sData.
  *
  * The rows are a parity pin (the pre-edit loop gives the same output). The three mutant tests are red on the
  * pre-edit engine: their anchors do not occur there.

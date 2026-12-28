@@ -12,29 +12,42 @@ No API or answer change.
 
 - **Key guard (engine).** The 25 key guards read `!(x <= this._lo) && x >= this._u`. The StratifiedBitset
   and RoaringSet `successor` bound checks read `!(x < this._lo) && ..`. Same answers.
-  With `_lo` missing or NaN they now fail closed. Before, `add(U)` was accepted, and `successor(U - 1)`
-  with `_lo` deleted answered 1048576 on StratifiedBitset (U = 2^20) and 0 on RoaringSet (U = 2^32)
-  (one probe, 2026-12-27, Node v26.8.2).
-  No public API makes such an instance. All 25 bytecode sizes are unchanged (V8 14.6); vEBTree `add`
-  stays 460 B. Gate: seven tests in `test/BoxFreeParity.test.js`, each old form a must-fail control.
+  With `_lo` missing or NaN they now fail closed. In 0.7.1 (188941d / f3b4d595) with `_lo` deleted
+  (probed 2026-12-27, Node v26.8.2), `add(U)` was accepted for U < 2^32 only (at 2^32 the uint32 check still rejects it), and
+  `successor(U - 1)` answered 1048576 on a StratifiedBitset(2^20) holding {7} and 0 on a RoaringSet(2^32)
+  holding {0} (holding {5}: 5); an empty set answered `undefined`.
+  No public API makes such an instance. All 25 bytecode sizes are unchanged (V8 14.6; REPORTED, measured
+  2026-12-27; exact pins in `npm test` hold 10 of the 25); vEBTree `add` stays 460 B. Gate:
+  seven tests in `test/BoxFreeParity.test.js`, each old form a must-fail control.
 - **`RoaringSet.runOptimize()`** converts a bitmap to runs by walking run edges. Same output: 1,020
-  bitmaps against the 0.7.1 build in four lanes, 0 differences (REPORTED, no gate: 2026-12-27, Node
-  v26.8.2, host PRELIMINARY); 160 rows against a naive oracle in `test/RoaringRunEdges.test.js`, with 3
+  bitmaps against the 0.7.1 build (188941d / f3b4d595) in four lanes, 0 differences (REPORTED, no gate:
+  2026-12-27, Node v26.8.2, host PRELIMINARY); 160 rows against a naive oracle in `test/RoaringRunEdges.test.js`, with 3
   must-fail mutants (DETERMINISTIC, `npm test`).
-  A new own field, `_lI32`, is an `Int32Array` alias of the slab buffer. It adds no bytes;
-  `byteLength` is unchanged.
-  Allocation (REPORTED, no gate; Node v26.8.2, V8 14.6, arm64, interpreter only, 2026-12-27, host
+  A new own field, `_lI32`, is an `Int32Array` alias of the slab buffer. It adds no buffer bytes
+  (`byteLength` is unchanged); the typed-array object itself costs about 110 to 130 B of JS heap per set
+  (REPORTED: +112 and +127 B in two runs, 2026-12-27, Node v26.8.2).
+  Allocation (REPORTED; Node v26.8.2, V8 14.6, arm64, interpreter only, 2026-12-27, host
   PRELIMINARY, 4 windows of 16 calls): the conversion loop per chunk read 13,808 / 27,728 / 30,576 B
   before and 0 B after, at 10 / 1,000 / 2,047 runs. The whole method still boxes (for example 54,720 B
   for 4 chunks at 10 runs, 109,952 B before): the run-count loop above it is unchanged.
+  The new gate below pins the bytes of three other bitmaps, not these figures.
   Time of the whole method, new / old (REPORTED; 2026-12-27, Node v26.8.2, arm64, host QUIET, load1 1.74,
   one run of 16 child processes, 32 bitmap chunks per call): 0.345 at 1,000 runs per chunk (2.90x faster)
   and 0.929 at 10, faster in 16 of 16 children at each.
+  The parity, allocation and time figures here were taken on build sha256 f3f99e7d... (a working-tree
+  build, not on `main`), whose `runOptimize` code is identical to that of 1694a39 / c465eb08.
 - **Comments** in `LogLogN.js`: the 0 B claims of the hot methods, the counting set operations and
   `addRange` name their condition ("in optimized code"), the `runOptimize` comment says that unoptimized
   code may box, and `_lb16` states its precondition `len >= 1`.
 - The byte pins of the StratifiedBitset, XFastTrie and YFastTrie regions and of the whole file are re-cut
   (sha256 c465eb08...).
+
+### Added
+
+- **`test/RoaringRunAlloc.test.js`** (repo-only; DETERMINISTIC, `npm test`): the exact bytes of one whole interpreted
+  `runOptimize()` call on three one-chunk bitmaps, 0 / 3,200 / 4,800 B, derived by hand from the source. It turns red when the
+  walk loses `_lI32` or its -2^31 branch (two must-fail builds). It reads the sum, not which loop a box is in. Not covered:
+  other tiers, the bitmap -> array path, several chunks, the paged layout. Red on an engine without 32-bit Smis.
 
 ## [0.7.1] - 2026-12-26
 

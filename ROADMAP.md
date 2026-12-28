@@ -1532,5 +1532,7 @@ RESEARCH.md section 24. StratifiedBitset, vEBTree and the array-container search
   (ba77fd9); KN1 came after the patch release 0.7.1 (maintainer, 2026-12-25). The kill rule is in RESEARCH 24.
   Outcome: same output; unoptimized code still boxes in the run-count loop (unchanged). Timing result:
   the kill rule is met, no loss at 10 runs and 2.90x faster at 1,000 (REPORTED, provenance in RESEARCH 24).
+  The KN1 figures were taken on build sha256 f3f99e7d... (a working-tree build, not on `main`), whose
+  `runOptimize` code is identical to that of 1694a39 / c465eb08.
 
 MIT (c) Zahary Shinikchiev

@@ -417,5 +417,6 @@ History above is unchanged. This Addendum supersedes the figures named below, fo
 
 - The `len >= 1` precondition of `_lb16` is now a comment above the method in `LogLogN.js`.
 - `runOptimize()` converts a bitmap to runs by walking run edges. Same output.
-- New own field `_lI32`: an `Int32Array` alias of the slab buffer, read by that loop. It has no bytes of
-  its own; `byteLength` is unchanged.
+- New own field `_lI32`: an `Int32Array` alias of the slab buffer, read by that loop. It adds no buffer
+  bytes (`byteLength` is unchanged); the typed-array object itself costs about 110 to 130 B of JS heap per
+  set (REPORTED: +112 and +127 B in two runs, 2026-12-27, Node v26.8.2).

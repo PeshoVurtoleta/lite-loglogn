@@ -2154,12 +2154,19 @@ formulas were only read.
     output identical; no loss beyond the A/A band at 10 and at 1,000 runs. Plus at least one of: median >= 1.10x
     faster at 1,000 runs; or 0 B/call for this loop in the interpreter on 32-bit Smis, where the current loop boxes.
     Otherwise record it here and close it. At the intake nothing was timed, and the shipped method was not measured.
-  - **Implemented 2026-12-27 (KN1 unit).** The edge walk reads a new `Int32Array` alias of the slabs (`_lI32`, no bytes
-    of its own). Same output: 1,020 bitmaps against the 0.7.1 build in four lanes, 0 differences (REPORTED, no
-    gate: 2026-12-27, Node v26.8.2, host PRELIMINARY); 160 rows against a naive oracle (`test/RoaringRunEdges.test.js`, 3 must-fail mutants). Allocation, REPORTED, no gate (Node v26.8.2,
-    V8 14.6, arm64, interpreter only, host PRELIMINARY, 4 windows of 16 calls): conversion loop per chunk 13,808 /
-    27,728 / 30,576 B before and 0 B after, at 10 / 1,000 / 2,047 runs. The whole method still boxes (for example
-    54,720 B for 4 chunks at 10 runs, 109,952 B before): the run-count loop above the walk is unchanged.
+  - **Implemented 2026-12-27 (KN1 unit).** The edge walk reads a new `Int32Array` alias of the slabs (`_lI32`, no
+    buffer bytes: `byteLength` is unchanged; the typed-array object itself costs about 110 to 130 B of JS heap per
+    set, REPORTED: +112 and +127 B in two runs, 2026-12-27, Node v26.8.2). Same output: 1,020 bitmaps against the
+    0.7.1 build (188941d / f3b4d595) in four lanes, 0 differences (REPORTED, no gate: 2026-12-27, Node v26.8.2, host
+    PRELIMINARY); 160 rows against a naive oracle (`test/RoaringRunEdges.test.js`, 3 must-fail mutants). Allocation,
+    REPORTED (Node v26.8.2, V8 14.6, arm64, interpreter only, host PRELIMINARY, 4 windows of 16 calls): conversion
+    loop per chunk 13,808 / 27,728 / 30,576 B before and 0 B after, at 10 / 1,000 / 2,047 runs. The whole method still
+    boxes (for example 54,720 B for 4 chunks at 10 runs, 109,952 B before): the run-count loop above the walk is
+    unchanged. Gate since 2026-12-28: `test/RoaringRunAlloc.test.js` pins the exact bytes of one whole interpreted
+    call on three other one-chunk bitmaps (0 / 3,200 / 4,800 B, derived by hand), with two must-fail builds (no
+    `_lI32` read, no -2^31 branch); it does not pin the figures above. The parity, allocation and time figures of this
+    item were taken on build sha256 f3f99e7d... (a working-tree build, not on `main`), whose `runOptimize` code is
+    identical to that of 1694a39 / c465eb08.
     Timing result: the kill rule is met on both counts, speed and allocation. REPORTED: 2026-12-27, Node v26.8.2,
     arm64, `quiet-lock run --strict`, host QUIET (load1 1.74, baseline 1.34), one run of 16 child processes, default
     V8 flags after 40 warm-up calls (tier not traced), the shipped method on 32 bitmap chunks per call. New / old time, median of the 16 per-child ratios: 0.929 at

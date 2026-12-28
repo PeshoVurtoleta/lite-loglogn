@@ -9,7 +9,7 @@ cleared.*
 Numbering note: entries are numbered once, in section order (A #1-#16, B #17-#29, C #30-#39, D
 #40-#46, #54); #55 is at the end of section A; #47-#51 are the 2026-11-06 pre-release audit (end of
 section B); #52 and #53 are in section C (after #39). #56 and #57 are at the end of section B (after #51); #58 is at the end of
-section C (after #53). #59 is at the end of section A (after #55); #60 at the end of section B (after #57); #61 and #62 at the end of section C (after #58). #65 and #66 are at the end of section B (after #60, under "Pre-release audit 2026-12-07"); #67 at the end of section C (after #62); #68 at the end of section D (after #54); #69 at the end of section C (after #67). #63 and #64 are the audit fix burst's batch b (both section B, placed after #66). #70, #71 and #72 are at the end of section D (after #68). #73 is at the end of section C (after #69). #74 and #76 are at the end of section D (after #72, in that order); #75 is at the end of section C (after #73). #77-#80 are the 2026-12-26 pre-release audit (end of section B, after #64, under its own heading). #81 is at the end of section D (after #76). A new entry takes the next free number (#82 on) and is placed at the end of its
+section C (after #53). #59 is at the end of section A (after #55); #60 at the end of section B (after #57); #61 and #62 at the end of section C (after #58). #65 and #66 are at the end of section B (after #60, under "Pre-release audit 2026-12-07"); #67 at the end of section C (after #62); #68 at the end of section D (after #54); #69 at the end of section C (after #67). #63 and #64 are the audit fix burst's batch b (both section B, placed after #66). #70, #71 and #72 are at the end of section D (after #68). #73 is at the end of section C (after #69). #74 and #76 are at the end of section D (after #72, in that order); #75 is at the end of section C (after #73). #77-#80 are the 2026-12-26 pre-release audit (end of section B, after #64, under its own heading). #81 is at the end of section D (after #76). #82 and #83 are the 2026-12-27 scoped audit (end of section B, after #80, under its own heading). A new entry takes the next free number (#84 on) and is placed at the end of its
 section; existing numbers never move. Commit ids are as on `main` after the maintainer's
 message rewrites (see #42); a pre-rewrite id appears only in #42, as the id that moved
 (a57c46f, f480ab4, 5601706 are not on main). `.handoff/` is gitignored: its paths resolve in
@@ -28,9 +28,9 @@ vEB PLAN A9, vEB PLAN C-19).
 1. **A gate fails open until a control proves it closed.** Every checker row needs a control
    that fails on that row alone; an unknown kind, a NaN, a write undone before the compare, a
    crashed or timed-out mutant is a FAIL, never a pass. An exemption outlives the line it
-   excused unless a must-fail deletes it with that line. *(#22, #23, #24, #25, #26, #28, #49, #60, #61, #63, #64, #70, #71, #72, #75, #77, #79, #80, #81)*
+   excused unless a must-fail deletes it with that line. *(#22, #23, #24, #25, #26, #28, #49, #60, #61, #63, #64, #70, #71, #72, #75, #77, #79, #80, #81, #82, #83)*
 2. **An expected value never comes from the thing it checks.** Not from the code or list under
-   test, not from a constant, not from one PRNG stream that also draws the ops. *(#27, #46, #70)*
+   test, not from a constant, not from one PRNG stream that also draws the ops. *(#27, #46, #70, #83)*
 3. **Bytes in a hot body are the budget.** A dead exit, an inline `instanceof`, an early reject
    or a size-class promote costs bytecode the inliner counts; every hot body is pinned and
    every shrink is re-counted. *(#3, #5, #11, #35, #63)*
@@ -61,7 +61,9 @@ vEB PLAN A9, vEB PLAN C-19).
     disjoint sets; a cold pass that "checks" a contract once can miss its second application.
     The 2026-12-07 audit is a second source: 3 of 8 distinct findings common, 1 Opus-only, 4
     Fable-only (audit/2026-12-07/TRIAGE.md "Overlaps and misses").
-    The 2026-12-26 audit is a third: 2 of 8 common, 2 Opus-only, 4 Fable-only (audit/2026-12-26/TRIAGE.md). *(#47, #51, #63, #64, #66)*
+    The 2026-12-26 audit is a third: 2 of 8 common, 2 Opus-only, 4 Fable-only (audit/2026-12-26/TRIAGE.md).
+    The 2026-12-27 scoped audit is a fourth: 3 of 9 common, 2 Opus-only, 3 Fable-only, 1 by the orchestrator
+    (audit/2026-12-27/TRIAGE.md). *(#47, #51, #63, #64, #66)*
 
 ---
 
@@ -493,12 +495,14 @@ by file sha8). Sources: audit/2026-12-07/TRIAGE.md, opus-5.5_FINDINGS.md, fable-
 
 ### #79 -- A cheap pre-check in front of a guard turned fail-closed into fail-open *(FOUND 2026-12-26, pre-release audit, Fable 5.2; T6, INFO; FIXED 2026-12-27, KN1 unit)*
 - `x > this._lo && x >= this._u` skips the range check when `_lo` is missing: `x > undefined` is false for every x. With `_lo` deleted by
-  hand, `add(U)` is accepted on all five classes; the 0.7.0 engine throws RangeError. No public API makes such an instance.
+  hand, `add(U)` is accepted on all five classes for U < 2^32 (at 2^32 the uint32 check still rejects it); the 0.7.0
+  engine throws RangeError. No public API makes such an instance.
 - `!(x <= this._lo) && x >= this._u` falls back to the old compare. The auditor measured the same 25 bytecode sizes and 64 / 64 box-free
   tests with it (fable-5.2/work/mut/alt; not re-run in the triage).
 - Fixed 2026-12-27 (KN1 unit): the 25 key guards read `!(x <= this._lo) && x >= this._u`. The same class
-  was open in the StratifiedBitset and RoaringSet `successor` bound checks: with `_lo` deleted,
-  `successor(U - 1)` answered 1048576 (U = 2^20) and 0 (U = 2^32). They read `!(x < this._lo) && ..` now.
+  was open in the StratifiedBitset and RoaringSet `successor` bound checks: in 0.7.1 (188941d / f3b4d595) with `_lo` deleted,
+  `successor(U - 1)` answered 1048576 on a StratifiedBitset(2^20) holding {7} and 0 on a RoaringSet(2^32) holding {0}
+  (holding {5}: 5); an empty set answered `undefined`. They read `!(x < this._lo) && ..` now.
   Gate: `test/BoxFreeParity.test.js`.
 - Rule (Law 1): write a fast accept as "accept only if the test is true", never as "check only if the test is true": undefined and NaN
   must land on the slow, checking side.
@@ -511,6 +515,30 @@ by file sha8). Sources: audit/2026-12-07/TRIAGE.md, opus-5.5_FINDINGS.md, fable-
 - FIXED 2026-12-26: the judge requires exit code 0 and exactly one well-formed END line, each with a must-fail transcript.
 - Rule (Law 1): a child's verdict needs its exit code AND its end marker, with a must-fail fake for each; a protocol nobody reads is a comment.
 - Sources: audit/2026-12-26/TRIAGE.md T4; opus-5.6_FINDINGS.md (opus-5.6-4); fable-5.2_FINDINGS.md "Not reproduced".
+
+### Scoped audit 2026-12-27
+
+### #82 -- The other half of the same guard is still fail-open, on `_u` *(FOUND 2026-12-27, scoped audit, both auditors; U1, INFO; DEFERRED by ruling R1)*
+- With `_u` missing or NaN, the 25 key guards and 2 bound checks accept keys >= U: `x >= this._u` is false for every x.
+  Pre-existing, the same in 0.7.1. Unreachable through the public API. The class of #79.
+- Closed form: `!(x < this._u)`; in the bound checks `!(i < this._u)` / `!(x + 1 < this._u)`. All 25 bytecode sizes stay the
+  same with it (Fable 5.2). With only the 25 key guards changed, the exact pins of vEBTree and RoaringSet hold (Opus 5.6).
+- DEFERRED by ruling R1 to the next engine edit. NOT in 0.7.2: 0.7.2 ships the engine code both auditors checked.
+- Rule (Law 1): the rule of #79 applies to every operand a guard loads, not only to the one a finding named.
+- Sources: audit/2026-12-27/TRIAGE.md U1 and "Rulings"; opus-5.6_FINDINGS.md (opus-5.6-2); fable-5.2_FINDINGS.md (fable-5.2-1).
+
+### #83 -- The property a new field was added for had no gate *(FOUND 2026-12-27, scoped audit, both auditors; U2 = BF-77, LOW; FIXED 2026-12-28, ruling R2)*
+- `_lI32` and the `e === -2147483648` branch of `runOptimize()` exist only so that the edge walk does not box in unoptimized
+  code. A build with neither gives the same answers and passed all of `npm test` and torture (Opus 5.6). A build that keeps
+  both but reads the words through the `Uint32Array` also passed all of `npm test` (Fable 5.2).
+- The changelog called the 0 B figure "REPORTED, no gate": honest wording, but an allocation count is in the DETERMINISTIC tier.
+- FIXED 2026-12-28: `test/RoaringRunAlloc.test.js` reads the exact bytes of one whole interpreted call on three bitmaps. The
+  expected bytes were derived by hand from the source before the first run (Law 2). Must-fail builds: no `_lI32` read, no
+  branch.
+- Limit: it reads the sum of the count loop and the walk. A box moved from one to the other reads the same.
+- Rule (Law 1): when a change is made for a property, the gate for that property lands with the change; "no gate" beside a
+  DETERMINISTIC claim is a finding, not a tier.
+- Sources: audit/2026-12-27/TRIAGE.md U2 and "Rulings"; opus-5.6_FINDINGS.md (opus-5.6-1); fable-5.2_FINDINGS.md (fable-5.2-2).
 
 ---
 

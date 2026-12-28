@@ -167,7 +167,7 @@ for (const d of allStreams()) {
 }
 
 // Fixed seed: the env-seeded (LOGLOGN_SEED) fuzz is task 8 (test/VebFuzz.test.js); an env read here
-// would be a sixth parseSeed consumer against XFastTrieOracle.test.js's pinned count of five.
+// would fail F8 in XFastTrieOracle.test.js, whose CONSUMERS list names every parseSeed consumer.
 test('extra seeded fuzz at odd universes (fixed seed)', () => {
     const seed = 0x5eb0f022;
     const US = [5, 33, 63, 65, 1000, 4097, 70001, 1048583, 16777215];

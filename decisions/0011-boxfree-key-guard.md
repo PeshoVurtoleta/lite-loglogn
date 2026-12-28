@@ -122,8 +122,8 @@ cost is plausible and not resolved at this n. No other class or method was timed
 - L5: no measured call reads a `Uint32Array` word >= 2^31 (the states hold some, for example
   StratifiedBitset's level-1 word 0), so the rows say nothing about such words.
 - L6: TurboFan is not measured. There "at any tier" rests on the short-circuit: for a key below `_lo`
-  neither the key guard nor `successor`'s own bound check loads `_u`. A `>=` slip shows at interpreter
-  and Sparkplug only, not at Maglev.
+  neither the key guard nor `successor`'s own bound check loads `_u`. A guard slipped to `!(x < this._lo)`
+  shows at interpreter and Sparkplug only, not at Maglev.
 - L7: an engine without 32-bit Smis and 16 B boxes is red, not judged.
 
 ## Supersedes (figures only; the older records are unchanged)
@@ -135,15 +135,17 @@ cost is plausible and not resolved at this n. No other class or method was timed
 
 ## Addendum 2026-12-27 -- fail-closed guard form (KN1 unit)
 
-History above is unchanged, except the current-form sentences in Decision and in the slip control.
+History above is unchanged, except the current-form sentences in Decision, in L6 and in the slip control.
 This Addendum supersedes the byte pins named below.
 
 - The 25 key guards read `!(x <= this._lo) && x >= this._u`. The StratifiedBitset and RoaringSet
   `successor` bound checks read `!(x < this._lo) && ..` (ruled by the maintainer 2026-12-27). Same answers.
-- Why: with `_lo` missing or NaN the old form skipped the range check (LEDGER #79). `add(U)` was accepted,
-  and `successor(U - 1)` with `_lo` deleted answered 1048576 on StratifiedBitset (U = 2^20) and 0 on
-  RoaringSet (U = 2^32). Now they fail closed. No public API makes such an instance.
-- All 25 bytecode sizes are unchanged (V8 14.6); vEBTree `add` stays 460 B.
+- Why: with `_lo` missing or NaN the old form skipped the range check (LEDGER #79). In 0.7.1 (188941d / f3b4d595)
+  with `_lo` deleted, `add(U)` was accepted for U < 2^32 only (at 2^32 the uint32 check still rejects it), and
+  `successor(U - 1)` answered 1048576 on a StratifiedBitset(2^20) holding {7} and 0 on a RoaringSet(2^32) holding {0}
+  (holding {5}: 5); an empty set answered `undefined`. Now they fail closed. No public API makes such an instance.
+- All 25 bytecode sizes are unchanged (V8 14.6; REPORTED, measured 2026-12-27; exact pins in `npm test`
+  hold 10 of the 25); vEBTree `add` stays 460 B.
 - Gates: `test/BoxFreeParity.test.js` holds the broken-`_lo` cells and a text census. In StratifiedBitset
   and RoaringSet the bound check also covers `successor(x >= U)`, so the census, not a behavior row,
   holds those two key guards.

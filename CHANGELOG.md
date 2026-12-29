@@ -6,7 +6,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-No API or answer change.
+## [0.7.2] - 2026-12-29
+
+`RoaringSet.runOptimize()` walks run edges when it converts a bitmap, and the key guards of all five
+classes fail closed when `_lo` is missing or NaN. No API or answer change. The tests and the
+benchmark fix are repo-only.
 
 ### Changed
 
@@ -17,8 +21,8 @@ No API or answer change.
   `successor(U - 1)` answered 1048576 on a StratifiedBitset(2^20) holding {7} and 0 on a RoaringSet(2^32)
   holding {0} (holding {5}: 5); an empty set answered `undefined`.
   No public API makes such an instance. All 25 bytecode sizes are unchanged (V8 14.6; REPORTED, measured
-  2026-12-27; exact pins in `npm test` hold 10 of the 25); vEBTree `add` stays 460 B. Gate:
-  seven tests in `test/BoxFreeParity.test.js`, each old form a must-fail control.
+  2026-12-27; exact pins in `npm test` hold 10 of the 25); vEBTree `add` stays 460 B. Gate
+  (DETERMINISTIC, `npm test`): seven tests in `test/BoxFreeParity.test.js`, each old form a must-fail control.
 - **`RoaringSet.runOptimize()`** converts a bitmap to runs by walking run edges. Same output: 1,020
   bitmaps against the 0.7.1 build (188941d / f3b4d595) in four lanes, 0 differences (REPORTED, no gate:
   2026-12-27, Node v26.8.2, host PRELIMINARY); 160 rows against a naive oracle in `test/RoaringRunEdges.test.js`, with 3
@@ -39,8 +43,8 @@ No API or answer change.
 - **Comments** in `LogLogN.js`: the 0 B claims of the hot methods, the counting set operations and
   `addRange` name their condition ("in optimized code"), the `runOptimize` comment says that unoptimized
   code may box, and `_lb16` states its precondition `len >= 1`.
-- The byte pins of the StratifiedBitset, XFastTrie and YFastTrie regions and of the whole file are re-cut
-  (sha256 c465eb08...).
+- The byte pins of the StratifiedBitset, XFastTrie and YFastTrie regions and of the whole file are re-cut to
+  this release (sha256 c6af4dea...; c465eb08... is the same file before the VERSION edit).
 
 ### Added
 
@@ -48,6 +52,14 @@ No API or answer change.
   `runOptimize()` call on three one-chunk bitmaps, 0 / 3,200 / 4,800 B, derived by hand from the source. It turns red when the
   walk loses `_lI32` or its -2^31 branch (two must-fail builds). It reads the sum, not which loop a box is in. Not covered:
   other tiers, the bitmap -> array path, several chunks, the paged layout. Red on an engine without 32-bit Smis.
+
+### Fixed
+
+- **`allocCurve` in `benchmark/Dimensions.mjs`** (repo-only): the heap readout allocates, and its own cost could change by
+  1,088 B between the baseline and the measured lane, above the 1,024 B limit, so an op that allocates nothing could read as
+  allocating. Each window now takes off the readout's cost measured beside it. The limit is unchanged. Empty op under CPU load,
+  before / after: over the limit in 3 / 0 of 100 processes (REPORTED; 2026-12-29, Node v26.8.2, arm64, host PRELIMINARY).
+  Gate (DETERMINISTIC, `npm test`): the "A5 control" test in `test/Bench.test.mjs`. See `LEDGER.md` #84.
 
 ## [0.7.1] - 2026-12-26
 
@@ -978,7 +990,8 @@ Repo-only: nothing under this heading is in the tarball.
   / cross-linked recipe, never a drifting reimplementation). Each carries the
   "Recommended resolution -- PENDING USER RATIFICATION at review" stamp.
 
-[Unreleased]: https://github.com/PeshoVurtoleta/lite-loglogn/compare/v0.7.1...HEAD
+[Unreleased]: https://github.com/PeshoVurtoleta/lite-loglogn/compare/v0.7.2...HEAD
+[0.7.2]: https://github.com/PeshoVurtoleta/lite-loglogn/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/PeshoVurtoleta/lite-loglogn/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/PeshoVurtoleta/lite-loglogn/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/PeshoVurtoleta/lite-loglogn/compare/v0.5.0...v0.6.0

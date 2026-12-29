@@ -4,7 +4,8 @@
  *
  * test/vectors/parity-prefix.json pins bytes + sha256 of three regions of
  * LogLogN.js, cut from the build PIN.cut names by sha256 (re-cut 2026-12-27 for the key guard form
- * `!(x <= this._lo)` and the StratifiedBitset successor bound check; the build after 0.7.1):
+ * `!(x <= this._lo)` and the StratifiedBitset successor bound check; PIN.cut
+ * renamed to the 0.7.2 file, 2026-12-28: only VERSION differs, same region bytes):
  *   - prefix:    from `// --- StratifiedBitset (0.2.0)` (inclusive) to the
  *                "\n" before `// --- vEBTree (0.5.0)` (exclusive), or EOF when
  *                that marker is absent. Holds StratifiedBitset, XFastTrie and
@@ -94,7 +95,7 @@ function mutateMid(text, p) {
 test('prefix pin shape', () => {
     assert.deepEqual(Object.keys(PIN), ['file', 'cut', 'regions']);
     assert.equal(PIN.file, 'LogLogN.js');
-    assert.equal(PIN.cut, 'sha256:c465eb08eaa6e53d231a3197495ebee42f159172a90064ca6eeeba0531994fef');
+    assert.equal(PIN.cut, 'sha256:c6af4deafaf7e5c8dde920af51056dde546136b56463b862756397634ba4a29d');
     assert.deepEqual(PIN.regions.map((p) => p.name), ['prefix', 'XFastTrie', 'YFastTrie']);
     for (const p of PIN.regions) {
         assert.deepEqual(Object.keys(p), ['name', 'from', 'to', 'bytes', 'sha256']);

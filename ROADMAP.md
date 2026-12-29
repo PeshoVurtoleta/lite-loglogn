@@ -1525,7 +1525,7 @@ Rules if this is ever picked up:
 
 RESEARCH.md section 24. StratifiedBitset, vEBTree and the array-container search: nothing to add.
 
-- **KN1 (done 2026-12-27, unreleased; engine, cold path): `RoaringSet.runOptimize()` bitmap -> runs by run edges** instead of testing 32
+- **KN1 (done 2026-12-27, released in 0.7.2; engine, cold path): `RoaringSet.runOptimize()` bitmap -> runs by run edges** instead of testing 32
   bits per partly filled word (the old loop). At most 4,094 steps per container (one per run edge,
   at <= 2,047 runs), against 32 tests per partly filled word (up to 65,536 per container). Same output, no API change.
   Gates and traps are in RESEARCH 24. Sequencing: the Box-free guard unit (same main file) landed

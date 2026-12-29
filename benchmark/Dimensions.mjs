@@ -486,7 +486,7 @@ const ALLOC_FULL_WINDOWS = 17;
 /**
  * The excess over the empty-op baseline a window must stay UNDER to read zero:
  * one 16 B HeapNumber per ALLOC_BOX_EVERY ops (the bound of test/torture.mjs),
- * and never less than ALLOC_FLOOR_BYTES (the readout's own jitter per window).
+ * and never less than ALLOC_FLOOR_BYTES (64 such boxes).
  */
 const ALLOC_BOX_EVERY = 1024;
 const ALLOC_FLOOR_BYTES = 1024;
@@ -513,11 +513,29 @@ function newSpaceUsed() {
 }
 
 /**
+ * Bytes the ops of one window allocated, from four new-space reads: a0, a before
+ * the ops, z, z1 after them. z - a holds the ops AND one readout; the LOWER of the
+ * two readouts beside it (a - a0, z1 - z) comes off. NaN = the window
+ * scavenged (a read below the one before it).
+ */
+export function windowGrowth(a0, a, z, z1) {
+    if (!(a >= a0 && z >= a && z1 >= z)) return NaN;
+    return z - a - Math.min(a - a0, z1 - z);
+}
+
+/**
  * The new-space lane of test/torture.mjs: warm, then per window gc() (empties
  * the young generation), read new_space, run `ops` calls, read again. No GC is
  * forced between the two reads. Window 0 is not measured (it can run
  * unoptimized code). A window that ends below its start scavenged: counted in
  * `scavenged`, never measured. `min` is -1 when no window was measured.
+ *
+ * The readout allocates too, and its cost steps with its tier (about 2,870 B,
+ * later about 1,790 B): a step between the baseline lane and the op lane is as
+ * large as the limit. So each window reads twice on both sides (windowGrowth): one
+ * step that moves both halves of the readout the same way can only raise its
+ * window, and the min drops it; two flips in one window can lower it (lowest min
+ * measured: -16 B).
  */
 function newSpaceLane(fn, ops, windows) {
     for (let i = 0; i < ops * 2; i++) fn(i);
@@ -526,13 +544,16 @@ function newSpaceLane(fn, ops, windows) {
     let scavenged = 0;
     for (let w = 0; w < windows; w++) {
         globalThis.gc();
+        const a0 = newSpaceUsed();
         const a = newSpaceUsed();
         for (let i = 0; i < ops; i++) fn(i);
         const z = newSpaceUsed();
+        const z1 = newSpaceUsed();
         if (w === 0) continue;
-        if (z < a) { scavenged++; continue; }
+        const grown = windowGrowth(a0, a, z, z1);
+        if (grown !== grown) { scavenged++; continue; }
         valid++;
-        if (min < 0 || z - a < min) min = z - a;
+        if (valid === 1 || grown < min) min = grown;
     }
     return { min, valid, scavenged };
 }
@@ -550,7 +571,8 @@ function newSpaceLane(fn, ops, windows) {
  * @param {(i:number) => void} op
  * @param {{quick?:boolean}} [opts]
  * @returns {{zeroAlloc:boolean, points:{ops:number, bytesPerOp:number|'n/a', excessBytes:number|'n/a',
- *   limitBytes:number, valid:number, scavenged:number}[], windows:number, unit:string}}
+ *   limitBytes:number, valid:number, scavenged:number, laneBytes:number, baseBytes:number}[],
+ *   windows:number, unit:string}}
  */
 export function allocCurve(op, opts) {
     if (typeof op !== 'function') throw new TypeError('[bench] allocCurve: op must be a function');
@@ -573,7 +595,7 @@ export function allocCurve(op, opts) {
         if (!measured || !(excessBytes < limitBytes)) zeroAlloc = false;
         points.push({
             ops, bytesPerOp: measured ? excessBytes / ops : NA, excessBytes, limitBytes,
-            valid: lane.valid, scavenged: lane.scavenged,
+            valid: lane.valid, scavenged: lane.scavenged, laneBytes: lane.min, baseBytes: base.min,
         });
     }
     return { zeroAlloc, points, windows, unit: 'B/op' };

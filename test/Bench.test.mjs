@@ -1034,6 +1034,8 @@ process.stdout.write(JSON.stringify(out) + '\\n'); process.exitCode = 0;`;
 });
 
 test('A5 control: allocCurve reads zeroAlloc true on a non-allocating op and false on boxing ops (own --expose-gc child)', () => {
+    // windowGrowth by hand: a flat readout; a step inside the window on either side (these rows read high); 160 B of ops; three scavenges
+    assert.deepEqual([[0, 30, 60, 90], [0, 30, 60, 70], [0, 10, 40, 70], [0, 30, 220, 250], [5, 0, 60, 90], [0, 30, 20, 90], [0, 30, 60, 50]].map((w) => DIM.windowGrowth(...w)), [0, 20, 20, 160, NaN, NaN, NaN]);
     // one boxed 16 B double per K ops: 65536 / K boxes per largest window. Limit 1024 B (= 64 boxes) at that window.
     // K = 512 -> 128 boxes = 2048 B (2x the limit) -> false; K = 2048 -> 32 boxes = 512 B -> true; K = 1024 sits AT the limit (not used).
     const script = `import * as D from ${JSON.stringify(DIM_URL)};
@@ -1047,12 +1049,12 @@ const ops = {
   literal: (i) => { keep = [i, i + 1]; },
 };
 const out = {};
-for (const k of Object.keys(ops)) { const c = D.allocCurve(ops[k], { quick: true }); out[k] = { z: c.zeroAlloc, n: c.points.length, ops: c.points.map((p) => p.ops), unit: c.unit, windows: c.windows, w0: c.points[0].limitBytes, w2: c.points[2].limitBytes }; }
+for (const k of Object.keys(ops)) { const c = D.allocCurve(ops[k], { quick: true }); out[k] = { z: c.zeroAlloc, n: c.points.length, ops: c.points.map((p) => p.ops), unit: c.unit, windows: c.windows, w0: c.points[0].limitBytes, w2: c.points[2].limitBytes, raw: c.points.map((p) => [p.laneBytes, p.baseBytes]) }; }
 process.stdout.write(JSON.stringify(out) + '\\n'); process.exitCode = 0;`;
     const r = gcChild(script);
     assert.equal(r.status, 0, r.stderr);
     const o = lastJson(r);
-    assert.equal(o.empty.z, true, 'the empty op reads zero (baseline is subtracted)');
+    for (const [l, b] of o.empty.raw) assert.ok(Number.isInteger(l) && Number.isInteger(b) && Math.abs(l) < 256 && Math.abs(b) < 256, 'the readout takes off its own cost (LEDGER #84): [lane, baseline] B ' + JSON.stringify(o.empty.raw)); assert.equal(o.empty.z, true, 'the empty op reads zero: ' + JSON.stringify(o.empty.raw));
     assert.equal(o.box2048.z, true, '512 B per 65536 ops is under the limit');
     assert.equal(o.box512.z, false, '2048 B per 65536 ops is over the limit');
     assert.equal(o.literal.z, false, 'a per-call array literal allocates');
@@ -1103,10 +1105,10 @@ for (const m of MEMBERS5) {
         assert.equal(r.status, 0, 'child exit; stderr: ' + (r.stderr || '').slice(0, 300));
         const lines = (r.stdout || '').trim().split('\n');
         assert.equal(lines.length, 1, 'exactly one JSON line');
-        const c = JSON.parse(lines[0]);
+        const c = JSON.parse(lines[0]), got = '; points: ' + JSON.stringify(c.points); // a red names its reading: excessBytes / limitBytes per n and window size
         assert.deepEqual([c.dim, c.member, c.gcExposed, c.quick], ['D6', m, true, false]);
-        assert.equal(c.maxMajor, 0, 'max major GC');
-        assert.equal(c.zeroAlloc, true, 'the allocation verdict of a one-cell process');
+        assert.equal(c.maxMajor, 0, 'max major GC' + got);
+        assert.equal(c.zeroAlloc, true, 'the allocation verdict of a one-cell process' + got);
         assert.deepEqual(c.points.map((p) => p.n).concat(c.dropped.map((d) => d.n)).sort((x, y) => x - y), [1024, 4096, 16384, 65536], 'the full n grid');
         for (const p of c.points) { assert.equal(p.zeroAlloc, true, 'n ' + p.n); assert.equal(p.ops, 1048576); assert.ok(p.opsPerMs > 0); }
         assert.ok(c.points.length >= 1);

@@ -152,3 +152,8 @@ This Addendum supersedes the byte pins named below.
 - Byte pins: both parity vectors were re-cut to sha256 c465eb08..., the build after 0.7.1. Four region
   pins: StratifiedBitset 73a8d7e7... (`parity.json`); the pre-vEB prefix 361ca0d7..., XFastTrie
   867b3d26... and YFastTrie 148f40e4... (`parity-prefix.json`).
+
+## Addendum 2026-12-28 -- released in 0.7.2
+
+The guard form of the Addendum 2026-12-27 is released in 0.7.2. The released file is sha256 c6af4dea...:
+only the VERSION string differs from c465eb08..., and the four region pins above are unchanged.

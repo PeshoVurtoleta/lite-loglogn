@@ -9,7 +9,7 @@ cleared.*
 Numbering note: entries are numbered once, in section order (A #1-#16, B #17-#29, C #30-#39, D
 #40-#46, #54); #55 is at the end of section A; #47-#51 are the 2026-11-06 pre-release audit (end of
 section B); #52 and #53 are in section C (after #39). #56 and #57 are at the end of section B (after #51); #58 is at the end of
-section C (after #53). #59 is at the end of section A (after #55); #60 at the end of section B (after #57); #61 and #62 at the end of section C (after #58). #65 and #66 are at the end of section B (after #60, under "Pre-release audit 2026-12-07"); #67 at the end of section C (after #62); #68 at the end of section D (after #54); #69 at the end of section C (after #67). #63 and #64 are the audit fix burst's batch b (both section B, placed after #66). #70, #71 and #72 are at the end of section D (after #68). #73 is at the end of section C (after #69). #74 and #76 are at the end of section D (after #72, in that order); #75 is at the end of section C (after #73). #77-#80 are the 2026-12-26 pre-release audit (end of section B, after #64, under its own heading). #81 is at the end of section D (after #76). #82 and #83 are the 2026-12-27 scoped audit (end of section B, after #80, under its own heading). A new entry takes the next free number (#84 on) and is placed at the end of its
+section C (after #53). #59 is at the end of section A (after #55); #60 at the end of section B (after #57); #61 and #62 at the end of section C (after #58). #65 and #66 are at the end of section B (after #60, under "Pre-release audit 2026-12-07"); #67 at the end of section C (after #62); #68 at the end of section D (after #54); #69 at the end of section C (after #67). #63 and #64 are the audit fix burst's batch b (both section B, placed after #66). #70, #71 and #72 are at the end of section D (after #68). #73 is at the end of section C (after #69). #74 and #76 are at the end of section D (after #72, in that order); #75 is at the end of section C (after #73). #77-#80 are the 2026-12-26 pre-release audit (end of section B, after #64, under its own heading). #81 is at the end of section D (after #76). #82 and #83 are the 2026-12-27 scoped audit (end of section B, after #80, under its own heading). #84 is at the end of section C (after #75). A new entry takes the next free number (#85 on) and is placed at the end of its
 section; existing numbers never move. Commit ids are as on `main` after the maintainer's
 message rewrites (see #42); a pre-rewrite id appears only in #42, as the id that moved
 (a57c46f, f480ab4, 5601706 are not on main). `.handoff/` is gitignored: its paths resolve in
@@ -28,7 +28,7 @@ vEB PLAN A9, vEB PLAN C-19).
 1. **A gate fails open until a control proves it closed.** Every checker row needs a control
    that fails on that row alone; an unknown kind, a NaN, a write undone before the compare, a
    crashed or timed-out mutant is a FAIL, never a pass. An exemption outlives the line it
-   excused unless a must-fail deletes it with that line. *(#22, #23, #24, #25, #26, #28, #49, #60, #61, #63, #64, #70, #71, #72, #75, #77, #79, #80, #81, #82, #83)*
+   excused unless a must-fail deletes it with that line. *(#22, #23, #24, #25, #26, #28, #49, #60, #61, #63, #64, #70, #71, #72, #75, #77, #79, #80, #81, #82, #83, #84)*
 2. **An expected value never comes from the thing it checks.** Not from the code or list under
    test, not from a constant, not from one PRNG stream that also draws the ops. *(#27, #46, #70, #83)*
 3. **Bytes in a hot body are the budget.** A dead exit, an inline `instanceof`, an early reject
@@ -56,7 +56,7 @@ vEB PLAN A9, vEB PLAN C-19).
 13. **Quote the claim, not the reviewer's sentence.** *(#45, #70)*
 14. **A DETERMINISTIC gate may not rest on an unverified JIT decision.** A control that only
     flips when TurboFan boxes a value either checks the tier or reports no verdict; otherwise
-    load turns it into a coin. *(#31, #50, #73, #75)*
+    load turns it into a coin. *(#31, #50, #73, #75, #84)*
 15. **One auditor is a sample, not a census.** Two blind auditors with one brief found
     disjoint sets; a cold pass that "checks" a contract once can miss its second application.
     The 2026-12-07 audit is a second source: 3 of 8 distinct findings common, 1 Opus-only, 4
@@ -786,6 +786,25 @@ by file sha8). Sources: audit/2026-12-07/TRIAGE.md, opus-5.5_FINDINGS.md, fable-
   items 6 and 8); `.handoff/evidence/boxfree-impl/reviews/review-g2b1-r1.md`, `review-g2b1-r2.md`;
   `.handoff/PLAN-boxfree-g2.md` G2-A1, G2-A13.
 
+### #84 -- The heap readout was heavier than the limit it judged *(FOUND 2026-12-28 / 29, 0.7.2 release gates; FIXED 2026-12-29)*
+- `npm test` went red twice on the 0.7.2 bytes, once per run, in two tests of `test/Bench.test.mjs`: the A5 RoaringSet D6 cell, then
+  "A5 control", where an EMPTY op read zeroAlloc false. The second lane runs no LogLogN code.
+- Mechanism: `v8.getHeapSpaceStatistics()` allocates, usually 2,872 B per window early and 1,784 to 1,832 B later (260 processes). The
+  step is 1,088 B, the limit 1,024 B. `allocCurve` took min(op windows) - min(baseline windows), so a step between the two lanes
+  was charged to the op. The old build read the empty op at up to 1,088 B, over the limit in 3 of 100 processes under load.
+- The first red printed no reading (the assertion stopped before the points). The mechanism fits it; that is not proven.
+- FIXED: each window reads twice on both sides and takes off the LOWER of the two readout costs; the limit is unchanged. New build: 0 of 160
+  over, largest 16 B; a control of one box per 60 ops reads its exact 1,104 / 4,384 / 17,488 B in 160 of 160.
+- Not changed: the lanes of `test/torture.mjs`, `test/_veb-torture-worker.mjs` and `test/_roaring-torture-worker.mjs` use the old form with the
+  same 1,024 B limit.
+- Traps: 140 probes of the first red found nothing, because they repeated the subject and not the instrument. "Noise in one window cannot turn
+  a min red" was wrong: a min that is SUBTRACTED turns it red.
+- Trap: the first pin of the fix passed on the old build: a missing field crossed JSON as null and Math.abs(null) is 0. The mutant run showed it;
+  the pin now asks for integers, and `windowGrowth` is checked on hand-computed rows.
+- Rule (Law 14, Law 1): a meter's own cost is measured beside each reading, never once in another lane; an allocation assertion prints its raw
+  readings.
+- Sources: `.handoff/evidence/release-0.7.2/` final-test.log, r2-test.log, a5-red/PREREG-3.txt, readout/table.txt.
+
 ---
 
 ## D. Process lessons
@@ -943,12 +962,12 @@ by file sha8). Sources: audit/2026-12-07/TRIAGE.md, opus-5.5_FINDINGS.md, fable-
 
 ### #76 -- A plan missed a test that pinned the sentence it wanted to edit *(FOUND 2026-12-25, box-free G3; fixed before ba77fd9)*
 - The G3 plan cited test/Bench.test.mjs:165-176 (rendered strings only checked non-empty) and missed that
-  Bench.test.mjs:1583 pins Report.mjs's D6 sentence. The edit was narrowed to the parenthesis after it.
+  Bench.test.mjs:1585 pins Report.mjs's D6 sentence. The edit was narrowed to the parenthesis after it.
 - A line re-cite in benchmark/Matrix.mjs left the file's own "every cite is as of build X" header
   (:24-25) false; a cite sweep found it, and it was reworded.
 - Rule (Law 9): before editing a string or a cite, grep the tests for its text and the file for its
   own provenance header.
-- Sources: `.handoff/PLAN-boxfree-g3.md` O-A, G3-A1, G3-A3; test/Bench.test.mjs:1583;
+- Sources: `.handoff/PLAN-boxfree-g3.md` O-A, G3-A1, G3-A3; test/Bench.test.mjs:1585;
   benchmark/Matrix.mjs:24-25; `.handoff/evidence/boxfree-impl/g3/sweep-cites.md`.
 
 ### #81 -- An anchor sweep for an inserted line read only one side of the insertion *(FOUND 2026-12-27, KN1 unit, first run)*

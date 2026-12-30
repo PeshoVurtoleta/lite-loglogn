@@ -6,6 +6,26 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+`RoaringSet` gets `rank(x)` and `select(k)`. No existing method changes.
+
+### Added
+
+- **`RoaringSet.rank(x)` / `select(k)`.** `rank(x)` is the number of keys < x (x an integer in
+  [0, universe]; `rank(universe) === size`); `select(k)` is the k-th smallest key, 0-based, with
+  `select(rank(x)) === x` for every key x. A bad argument returns `undefined`; neither throws nor
+  writes. No new field, `byteLength` unchanged. Both are linear, no counts are cached: one read per
+  live chunk below the key (two when paged), at most 2,048 pyramid words, then the key's chunk (at
+  most 17 reads on an array chunk, up to about 2,075 on a bitmap or runs chunk). 0 B per op in
+  optimized code for arguments and results < 2^30; a `rank` argument >= 2^31 at a non-inlined call
+  site, or a result >= 2^31 on Node, may box a HeapNumber (not measured).
+  Why no cache: `LEDGER.md` #85; see the 2026-12-30 addendum of `decisions/0010-roaringset.md`.
+
+### Tests
+
+- New `test/RoaringRank.test.js`, `test/RoaringRankMutants.test.js` and `test/RoaringRankAlloc.test.js`
+  (with `test/_roaring-rank-worker.mjs` and `test/helpers/rankAllocChild.mjs`); the `_lb16` call-site
+  census in `test/RoaringLb16.test.js` covers `_rankIn`.
+
 ## [0.7.2] - 2026-12-29
 
 `RoaringSet.runOptimize()` walks run edges when it converts a bitmap, and the key guards of all five

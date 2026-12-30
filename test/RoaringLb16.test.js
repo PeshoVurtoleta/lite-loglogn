@@ -218,9 +218,10 @@ test('A-2 control: the branchy body through the same checker flips (len 64, lo 6
 });
 
 // ---- A-3 census over the source text -----------------------------------------------------------------------
-// Offset LUT, design D3 (PLAN-roaring-search B-A10, B-10): 11 `this._lb16(` calls (has keeps ONE, its k = 1 and
-// k = 2 arms merged) and 4 `this._lbArr(` calls (add, delete, successor, predecessor; none in has, none inside
-// _lbArr). Every _lb16 site's third arg is len / n0 with nearest declaration a same-block
+// Offset LUT, design D3 (PLAN-roaring-search B-A10, B-10), plus rank (PLAN-roaring-rank-select): 12 `this._lb16(`
+// calls (has keeps ONE, its k = 1 and k = 2 arms merged; _rankIn adds one) and 5 `this._lbArr(` calls (_rankIn, add,
+// delete, predecessor, successor; none in has, none inside _lbArr). Every _lb16 site's third arg is len / n0 with
+// nearest declaration a same-block
 // `const X = this._card[m] + 1;`, except ONE named site (ruling Q-B10-1): RoaringSet#has's call, third arg `w`,
 // declared `let w = this._card[m] + 1;`, reassigned exactly once, by `w = this._lLut[q + 1] - p;`, and that line is
 // followed by `if (w === 0) return false;` before the call. So w >= 1 at the call rests on that guard plus the
@@ -229,7 +230,7 @@ const SRC = readFileSync(new URL('../LogLogN.js', import.meta.url), 'utf8');
 const HAS_DECL = 'let w = this._card[m] + 1;';
 const HAS_REASSIGN = 'w = this._lLut[q + 1] - p;';
 const HAS_GUARD = 'if (w === 0) return false;';
-const LBARR_IN = ['add', 'delete', 'predecessor', 'successor'];
+const LBARR_IN = ['_rankIn', 'add', 'delete', 'predecessor', 'successor'];
 
 /** [start, end) of RoaringSet#has in text (the class has 4 namesakes in other classes); throws if absent. */
 function hasRange(text) {
@@ -299,7 +300,7 @@ function census(text) {
     }
     const needle = 'this._lb16(';
     const sites = sitesOf(text, needle);
-    if (sites.length !== 11) throw new Error('census: expected 11 this._lb16( calls, found ' + sites.length);
+    if (sites.length !== 12) throw new Error('census: expected 12 this._lb16( calls, found ' + sites.length);
     for (const at of sites) {
         const args = argsAt(text, at, needle);
         if (args.length !== 4) throw new Error('census: call at ' + at + ' has ' + args.length + ' args');
@@ -320,7 +321,7 @@ function census(text) {
     }
     const arrNeedle = 'this._lbArr(';
     const arr = sitesOf(text, arrNeedle);
-    if (arr.length !== 4) throw new Error('census: expected 4 this._lbArr( calls, found ' + arr.length);
+    if (arr.length !== 5) throw new Error('census: expected 5 this._lbArr( calls, found ' + arr.length);
     const where = arr.map((at) => methodAt(text, at)).sort();
     if (JSON.stringify(where) !== JSON.stringify(LBARR_IN)) {
         throw new Error('census: this._lbArr( callers are ' + JSON.stringify(where) + ', want ' + JSON.stringify(LBARR_IN));
@@ -332,16 +333,16 @@ function census(text) {
     return { lb16: sites.length, lbArr: arr.length, hasLb16: hLb16, hasLbArr: hLbArr };
 }
 
-test('A-3 census: 11 this._lb16( (has 1) and 4 this._lbArr( (add delete successor predecessor), third arg len/n0 or has\'s w, _card Uint16Array', () => {
-    assert.deepEqual(census(SRC), { lb16: 11, lbArr: 4, hasLb16: 1, hasLbArr: 0 });
+test('A-3 census: 12 this._lb16( (has 1) and 5 this._lbArr( (_rankIn add delete successor predecessor), third arg len/n0 or has\'s w, _card Uint16Array', () => {
+    assert.deepEqual(census(SRC), { lb16: 12, lbArr: 5, hasLb16: 1, hasLbArr: 0 });
 });
 
-test('A-3 controls: a 12th call, a dropped + 1, a bent third arg, a non-Uint16 _card each throw', () => {
+test('A-3 controls: a 13th call, a dropped + 1, a bent third arg, a non-Uint16 _card each throw', () => {
     const k = SRC.indexOf('this._lb16(');
     assert.ok(k > 0);
     const line = '            const j = this._lb16(sData, base, len, lo);\n';
     assert.equal(SRC.split(line).length - 1, 2, 'add and delete k = 1 sites');
-    assert.throws(() => census(SRC.replace(line, () => line + line)), /found 12/);
+    assert.throws(() => census(SRC.replace(line, () => line + line)), /found 13/);
     const lenSite = SRC.indexOf('this._lb16(sData, base, len, lo)');
     const decl = SRC.lastIndexOf('const len = this._card[m] + 1;', lenSite);
     assert.ok(lenSite > k && decl > SRC.indexOf('\n    add(x) {\n', SRC.indexOf('\nexport class RoaringSet ')) && decl < lenSite);
@@ -356,7 +357,7 @@ test('A-3 controls: a 12th call, a dropped + 1, a bent third arg, a non-Uint16 _
     assert.throws(() => census(SRC.slice(0, d2) + 'const n0 = this._card[m];' + SRC.slice(d2 + 29)), /nearest declaration/);
 });
 
-test('B-10 controls: an _lbArr( in has, a dropped w === 0 guard, a bent w, a 5th / misplaced _lbArr( each throw', () => {
+test('B-10 controls: an _lbArr( in has, a dropped w === 0 guard, a bent w, a 6th / misplaced _lbArr( each throw', () => {
     const hr = hasRange(SRC);
     const hasTxt = SRC.slice(hr[0], hr[1]);
     const inHas = (from, to) => {
@@ -381,17 +382,17 @@ test('B-10 controls: an _lbArr( in has, a dropped w === 0 guard, a bent w, a 5th
     const wOut = SRC.slice(0, a) + '            ' + HAS_DECL + '\n            ' + HAS_REASSIGN + '\n            ' + HAS_GUARD + '\n' +
         '            const j = this._lb16(sData, base, w, lo);\n' + SRC.slice(a + addK1.length);
     assert.throws(() => census(wOut), /only at RoaringSet#has's call/);
-    // a 5th _lbArr( (inside _lbArr itself: a recursion) and a moved one (add's -> _chunkHasLo)
+    // a 6th _lbArr( (inside _lbArr itself: a recursion) and a moved one (add's -> _chunkHasLo)
     const lbArrHead = '    _lbArr(s, lo) {\n';
     assert.equal(SRC.split(lbArrHead).length - 1, 1);
-    assert.throws(() => census(SRC.replace(lbArrHead, () => lbArrHead + '        if (lo < 0) return this._lbArr(s, 0);\n')), /found 5/);
+    assert.throws(() => census(SRC.replace(lbArrHead, () => lbArrHead + '        if (lo < 0) return this._lbArr(s, 0);\n')), /found 6/);
     const addArr = SRC.indexOf('const j = this._lbArr(slot, lo);', SRC.indexOf('\n    add(x) {\n', SRC.indexOf('\nexport class RoaringSet ')));
     const chl = SRC.indexOf('    _chunkHasLo(m, k, lo) {\n');
     assert.ok(addArr > 0 && chl > addArr);
     const moved = SRC.slice(0, addArr) + 'const j = this._lbArrX(slot, lo);' +
         SRC.slice(addArr + 'const j = this._lbArr(slot, lo);'.length, chl) +
         '    _chunkHasLo(m, k, lo) {\n        void this._lbArr(this._slot[m], lo);\n' + SRC.slice(chl + '    _chunkHasLo(m, k, lo) {\n'.length);
-    assert.throws(() => census(moved), /callers are \["_chunkHasLo","delete","predecessor","successor"\]/);
+    assert.throws(() => census(moved), /callers are \["_chunkHasLo","_rankIn","delete","predecessor","successor"\]/);
 });
 
 test('A-3 binding controls: a let + reassign at a len site, and a helper fed this._card[m] each throw', () => {

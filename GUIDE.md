@@ -67,7 +67,7 @@ START -- what do you need on a BOUNDED integer universe?
 | Fastest query, sparse set in a huge universe, space and update cost accepted | XFastTrie | O(log log U) query; O(w) update | O(n*w), preallocated at a FIXED capacity | 0.3.0 |
 | O(log log U) query at O(n) space | YFastTrie | O(log log U) query; update O(log log U) probes + at most 2w-1 word moves, split / merge / borrow amortized | O(n), preallocated at a FIXED capacity | 0.4.0 |
 | Classic worst-case, compact universe | vEBTree | O(log log U) worst-case | O(U) | 0.5.0 |
-| Clustered or sparse keys in up to 2^32, space fixed by pools | RoaringSet | chunk table + one container search per op (counted, ADR 0010); min / max O(1) reads | fixed by the constructor arguments (exact `byteLength`) | 0.6.0 |
+| Clustered or sparse keys in up to 2^32, space fixed by pools | RoaringSet | chunk table + one container search per op (counted, ADR 0010); min / max O(1) reads; rank / select linear | fixed by the constructor arguments (exact `byteLength`) | 0.6.0 |
 
 ---
 
@@ -256,6 +256,16 @@ START -- what do you need on a BOUNDED integer universe?
   add and delete are over the 460 B inlining limit (has 455 B, min / max 56 B are
   within; bytecode pinned in `test/RoaringBytecode.test.js` on V8 14.6).
 
+- An occasional percentile or k-th key: `rank(x)` is the number of keys below x and
+  `select(k)` the k-th smallest key, 0-based, with `select(rank(x)) === x` for every key
+  x (a bad argument returns `undefined`). Both walk the chunks below the key (at most
+  2,048 pyramid words plus one count per live chunk, two reads when paged), then the
+  key's chunk: at most 17 reads on an array chunk, up to about 2,075 on a bitmap or
+  runs chunk (DETERMINISTIC, `test/RoaringRank.test.js`).
+
+      const k = s.select(Math.floor(p * s.size));    // percentile key, 0 <= p < 1
+      s.select(s.rank(k)) === k;                     // true
+
 ### Avoid it
 
 - A dense small universe, or when you need a proven O(log log U) bound: that is
@@ -267,7 +277,9 @@ START -- what do you need on a BOUNDED integer universe?
   default pools alone cost 2,323,786 B at U = 2^32.
 - Speed on `has` / `add` / `delete`: in the one witness:roar run (REPORTED, below) they
   were slower than StratifiedBitset in the digest columns.
-- Rank / select, `forEach`, an iterator: not shipped; walk with `successor`.
+- `forEach`, an iterator: not shipped; walk with `successor`.
+- Rank / select called in a loop, on big bitmaps or on many chunks: both are linear (no
+  counts are cached).
 
 ### Pick it by hand
 

@@ -9,7 +9,7 @@ cleared.*
 Numbering note: entries are numbered once, in section order (A #1-#16, B #17-#29, C #30-#39, D
 #40-#46, #54); #55 is at the end of section A; #47-#51 are the 2026-11-06 pre-release audit (end of
 section B); #52 and #53 are in section C (after #39). #56 and #57 are at the end of section B (after #51); #58 is at the end of
-section C (after #53). #59 is at the end of section A (after #55); #60 at the end of section B (after #57); #61 and #62 at the end of section C (after #58). #65 and #66 are at the end of section B (after #60, under "Pre-release audit 2026-12-07"); #67 at the end of section C (after #62); #68 at the end of section D (after #54); #69 at the end of section C (after #67). #63 and #64 are the audit fix burst's batch b (both section B, placed after #66). #70, #71 and #72 are at the end of section D (after #68). #73 is at the end of section C (after #69). #74 and #76 are at the end of section D (after #72, in that order); #75 is at the end of section C (after #73). #77-#80 are the 2026-12-26 pre-release audit (end of section B, after #64, under its own heading). #81 is at the end of section D (after #76). #82 and #83 are the 2026-12-27 scoped audit (end of section B, after #80, under its own heading). #84 is at the end of section C (after #75). #85 is at the end of section A (after #59). A new entry takes the next free number (#86 on) and is placed at the end of its
+section C (after #53). #59 is at the end of section A (after #55); #60 at the end of section B (after #57); #61 and #62 at the end of section C (after #58). #65 and #66 are at the end of section B (after #60, under "Pre-release audit 2026-12-07"); #67 at the end of section C (after #62); #68 at the end of section D (after #54); #69 at the end of section C (after #67). #63 and #64 are the audit fix burst's batch b (both section B, placed after #66). #70, #71 and #72 are at the end of section D (after #68). #73 is at the end of section C (after #69). #74 and #76 are at the end of section D (after #72, in that order); #75 is at the end of section C (after #73). #77-#80 are the 2026-12-26 pre-release audit (end of section B, after #64, under its own heading). #81 is at the end of section D (after #76). #82 and #83 are the 2026-12-27 scoped audit (end of section B, after #80, under its own heading). #84 is at the end of section C (after #75). #85 is at the end of section A (after #59). #86 is at the end of section D (after #81). A new entry takes the next free number (#87 on) and is placed at the end of its
 section; existing numbers never move. Commit ids are as on `main` after the maintainer's
 message rewrites (see #42); a pre-rewrite id appears only in #42, as the id that moved
 (a57c46f, f480ab4, 5601706 are not on main). `.handoff/` is gitignored: its paths resolve in
@@ -28,7 +28,7 @@ vEB PLAN A9, vEB PLAN C-19).
 1. **A gate fails open until a control proves it closed.** Every checker row needs a control
    that fails on that row alone; an unknown kind, a NaN, a write undone before the compare, a
    crashed or timed-out mutant is a FAIL, never a pass. An exemption outlives the line it
-   excused unless a must-fail deletes it with that line. *(#22, #23, #24, #25, #26, #28, #49, #60, #61, #63, #64, #70, #71, #72, #75, #77, #79, #80, #81, #82, #83, #84, #85)*
+   excused unless a must-fail deletes it with that line. *(#22, #23, #24, #25, #26, #28, #49, #60, #61, #63, #64, #70, #71, #72, #75, #77, #79, #80, #81, #82, #83, #84, #85, #86)*
 2. **An expected value never comes from the thing it checks.** Not from the code or list under
    test, not from a constant, not from one PRNG stream that also draws the ops. *(#27, #46, #70, #83)*
 3. **Bytes in a hot body are the budget.** A dead exit, an inline `instanceof`, an early reject
@@ -48,7 +48,7 @@ vEB PLAN A9, vEB PLAN C-19).
 9. **A doc claim is gated, engine-derived, or removed.** An exception recorded in one place
    (an ADR) reaches every surface that states the rule. *(#29, #40, #48, #64, #66, #71, #74, #76, #78)*
 10. **A REJECT chain names a class: close the class, not the survivor; park after the second
-    REJECT.** *(#40, #41, #74)*
+    REJECT.** *(#40, #41, #74, #86)*
 11. **Name a build by its content, not its commit id.** Rewrites and autostash move ids and
     files under a running burst. *(#42, #44)*
 12. **When engine and contract disagree, the maintainer picks which one moves, and the loser
@@ -141,7 +141,8 @@ vEB PLAN A9, vEB PLAN C-19).
   that raise the pinned counts; the real leaf cost (finding the next non-empty word) is
   something only the refused leaf summary (#9) could skip.
 - The one LUT that pays is in-word select, for a future rank / select. Argued from code and
-  instruction counts, not timed.
+  instruction counts, not timed. (Measured 2026-12-30, RESEARCH.md section 27.2: the table wins as a
+  kernel, but not in a whole bitmap select against a table-free kernel; `select` is built table-free.)
 - Sources: 03767e6; RESEARCH.md 14.7.
 
 ### #11 -- Inline `instanceof` guard in the set ops *(REFUSED 2026-11-05, A8)*
@@ -995,3 +996,14 @@ by file sha8). Sources: audit/2026-12-07/TRIAGE.md, opus-5.5_FINDINGS.md, fable-
 - Rule (Law 1): for an inserted line, grep the text on BOTH sides of the insertion point.
 - Sources: `.handoff/evidence/kn1/sweep-pins.md`; `.handoff/evidence/kn1/r1/roaring.log`;
   `test/RoaringMutants.test.js` row B1a.
+
+### #86 -- A pins sweep missed a call census, and "never writes" was gated on valid calls only *(FOUND 2026-12-30, rank / select unit; fixed before release)*
+- The pins sweep for the `rank` / `select` insertion listed anchor files it had not read and did not
+  list the `_lb16` / `_lbArr` call census in `test/RoaringLb16.test.js`. The planner found it.
+- The JSDoc and the `.d.ts` said a bad argument "never writes". The field hash ran only on valid
+  arguments, so no gate stood behind that half of the claim. Review round 1 found it; lane A-4 now
+  hashes the set after every refused call and a mutant that writes on a refused `x` must be killed.
+- Rule (Law 10, the class of #74): a test that COUNTS call sites of the main file is a pin too.
+  Rule (Law 1): a "never writes" claim is checked on the refused inputs, not only on the accepted ones.
+- Sources: `.handoff/PLAN-roaring-rank-select.md` RISK, P-5; `.handoff/evidence/r2-build/sweep-pins.md`;
+  `.handoff/evidence/r2-build/reviews/u1-code-r1.md` blocker 1.

@@ -466,6 +466,29 @@ const keys = [];
 for (let k = r.min(); k !== undefined; k = r.successor(k)) keys.push(k);
 ```
 
+**Rank and select (linear, no cached counts).** `rank(x)` is the number of keys strictly below x, for an integer x in [0, universe], and `rank(universe) === size`. `select(k)` is the k-th smallest key, counting from 0, and `select(rank(x)) === x` for every key x. A bad argument returns `undefined`; neither method throws or writes, and neither adds a field or a byte (`byteLength` is unchanged). The set keeps no prefix counts: a call reads one count per live chunk below the key (two reads when paged), one pyramid word per 32 chunks (at most 2,048), then the key's own chunk. That last part is short on an array chunk (at most 17 reads) and up to about 2,075 reads on a bitmap or runs chunk. Most typed-array reads per call over the gated arguments (DETERMINISTIC, `test/RoaringRank.test.js`):
+
+| Set | `rank` | `select` |
+| --- | --- | --- |
+| one array chunk | 17 | 5 |
+| one bitmap chunk | 2,051 | 2,052 |
+| one runs chunk of 2,047 runs | 2,073 | 2,053 |
+| 65,536 live one-key chunks (direct) | 67,585 | 67,586 |
+| 65,024 live one-key chunks (paged) | 132,098 | 132,082 |
+
+Use them for an occasional percentile or k-th key, or on a set of a few array chunks. Do not call them repeatedly on big bitmaps or on a set with many chunks; to visit the keys in order, use the `successor` walk.
+
+```js
+const t = new RoaringSet(2 ** 32);
+t.addRange(1000, 2000);
+t.add(70000);
+t.rank(1500);                        // 500   (keys below 1500)
+t.select(500);                       // 1500
+t.select(t.rank(70000));             // 70000
+const p = 0.99;                      // a percentile, 0 <= p < 1
+t.select(Math.floor(p * t.size));    // 1990  (the 99th-percentile key)
+```
+
 **Bytecode (DETERMINISTIC, pinned for V8 14.6 in `test/RoaringBytecode.test.js`).** `has` 455, `min` 56, `max` 56, `_lb16` 91 and `_lbArr` 150 B are within V8's 460 B inlining limit; `add` 942, `delete` 1002, `successor` 597 and `predecessor` 704 B are over it on any V8 (the bitmap scan helpers `_bmpNextGEQ` 363 and `_bmpPrevLEQ` 332 B). That is why a returned key >= 2^31 boxes (see the boxing note below).
 
 </details>
@@ -615,12 +638,14 @@ For a sparse key set in a large universe use `YFastTrie` (O(n) space) instead.
 | `successor(x)` | `number \| undefined` | Smallest key > x (STRICT). Bad key -> `undefined`. |
 | `predecessor(x)` | `number \| undefined` | Largest key < x (STRICT). Bad key -> `undefined`. |
 | `min()` / `max()` | `number \| undefined` | `undefined` when empty. |
+| `rank(x)` | `number \| undefined` | Number of keys < x. `x` is an integer in [0, U]; `rank(universe) === size`. A bad argument -> `undefined`; never throws, never writes. Linear: no counts are cached (costs: the RoaringSet deep dive). |
+| `select(k)` | `number \| undefined` | The k-th smallest key, 0-based: `select(rank(x)) === x` for every key x. `k` outside [0, size) or not an integer -> `undefined`; never throws, never writes. Linear, as `rank`. |
 | `runOptimize()` | `this` | Cold, O(live chunks). Re-encodes chunks by fixed rules (FULL; array vs runs by size; small runs when <= 32 runs and a small slot is free; a bitmap becomes an array when it holds <= 4,096 keys and fewer keys than twice its runs, else runs when it has fewer runs than one large slot holds, else it stays a bitmap). Idempotent: a second call changes no chunk. Never throws. No new buffer; unoptimized code may box HeapNumbers on bitmap words. `add` never re-encodes, so call it after clustered ingestion. |
 | `intersects(other)` / `intersectionSize(other)` / `unionSize(other)` / `differenceSize(other)` | `boolean` / `number` | Cold counting set ops over live chunks; nothing is materialized and neither set changes. `other` must be a `RoaringSet` of the same universe (either layout, any `pageBits`). |
 | `clear()` | `void` | Cold. Removes every key and restores the constructed (empty) state. |
 | `dump()` | `RoaringSetDump` | Cold, allocating. A fresh snapshot `{ universe, size, paged, chunks }`; each chunk `{ chunk, kind, count, runs }`, `kind` one of `'single' \| 'small' \| 'array' \| 'bitmap' \| 'runs' \| 'smallRuns' \| 'full'`. |
 
-Getters (cold, read-only): `size`, `universe`, `paged` (true iff the chunk table is paged; fixed at construction), `byteLength` (every typed array the set owns; formula below). No `forEach`, no iterator, no `rank` / `select`: iterate with the `successor` walk. A returned key >= 2^31 (>= 2^30 on a pointer-compressed engine) may box a HeapNumber when the call is not inlined (the boxing note in the Zero-GC section).
+Getters (cold, read-only): `size`, `universe`, `paged` (true iff the chunk table is paged; fixed at construction), `byteLength` (every typed array the set owns; formula below). No `forEach` and no iterator: iterate with the `successor` walk. `rank` / `select` are linear, not indexed. A returned key >= 2^31 (>= 2^30 on a pointer-compressed engine) may box a HeapNumber when the call is not inlined (the boxing note in the Zero-GC section).
 
 Each 65,536-key chunk is held in one of these kinds, chosen by its key count as `add` and `delete` move it (`add` never re-encodes; `runOptimize()` applies fixed rules): a SINGLE key (0 B), a small array (2..64 keys), an array (up to 4,096 keys), a bitmap, runs, small runs (<= 32 runs) or FULL (all 65,536 keys, 0 B). Promote / demote use hysteresis, so a count that oscillates around a boundary does not thrash.
 
@@ -665,7 +690,7 @@ One member per release, each landing append-only (`Parity` and `ParityPrefix` pi
 | **XFastTrie** | 0.3.0 (shipped) | O(log log U) query (1 + log2(w) touches when absent); updates O(w) | O(n*w), preallocated at a fixed capacity | binary search over w pointer-free cuckoo LevelTables + a sorted leaf thread |
 | **YFastTrie** | 0.4.0 (shipped) | O(log log U) query; updates O(log log U) probes + at most 2w-1 word moves, split / merge / borrow amortized | O(n), preallocated at a fixed capacity | x-fast trie over ~n/w representatives + bounded sorted buckets in one pool |
 | **vEBTree** | 0.5.0 (shipped) | O(log log U) worst-case for every operation; min / max O(1) | O(U), the whole universe allocated up front | flattened van Emde Boas in one `Uint32Array` |
-| **RoaringSet** | 0.6.0 (shipped) | queries bounded by exact typed-array read counts (gated in `test/RoaringCount.test.js`); min / max 5 reads (6 paged); a conversion is O(container) | fixed by the constructor arguments (pools never grow; `byteLength` table above) | 65,536-key chunks, each in the container kind that fits its keys (single / small array / array / bitmap / runs / small runs / full), a direct or paged chunk table |
+| **RoaringSet** | 0.6.0 (shipped) | queries bounded by exact typed-array read counts (gated in `test/RoaringCount.test.js`; `rank` / `select`, linear, in `test/RoaringRank.test.js`); min / max 5 reads (6 paged); a conversion is O(container) | fixed by the constructor arguments (pools never grow; `byteLength` table above) | 65,536-key chunks, each in the container kind that fits its keys (single / small array / array / bitmap / runs / small runs / full), a direct or paged chunk table |
 
 Later tiers (SegmentedU for wider keys, EliasFano) are queued in [`ROADMAP.md`](./ROADMAP.md).
 
@@ -716,6 +741,7 @@ Keys are integers in [0, U): map timestamps to slots (`Math.floor((ms - origin) 
 | **vEBTree** `clear` | 0 B (cold; no new buffer: `_t.fill(0)` and the EMPTY headers rewritten in place) |
 | `new vEBTree(U)` | allocates `_t`, `_g` and `_p` once (`byteLength` counts `_t`); nothing is ever replaced |
 | **RoaringSet** `has`, `add`, `delete`, `successor`, `predecessor`, `min`, `max` | 0 B (hot, optimized code) for keys < 2^30, including every container conversion (torture R lanes). A key >= 2^31 returned by `successor` / `predecessor` / `min` / `max` boxes a HeapNumber when the call is not inlined; `has` takes the key as an argument, so a non-inlined call site boxes it too (see the boxing note) |
+| **RoaringSet** `rank`, `select` | 0 B in optimized code for arguments and results < 2^30 (cold, linear; `test/RoaringRankAlloc.test.js`); a `rank` argument >= 2^31 can box at a non-inlined call site (as `has`), and a result >= 2^31 on Node may box a HeapNumber (neither measured) |
 | **RoaringSet** `addRange` | In optimized code: Allocates nothing for bounds < 2^30; a bound >= 2^31 boxes at a non-inlined call site (as `has`) |
 | **RoaringSet** `intersects`, `intersectionSize`, `unionSize`, `differenceSize` | 0 B in optimized code for counts < 2^30 (cold; torture set-op lanes); a count >= 2^31 on Node (>= 2^30 pointer-compressed) returns boxed (EXPECTED, not measured) |
 | **RoaringSet** `runOptimize` | cold; no new buffer (the spare slab is reused); unoptimized code may box HeapNumbers on bitmap words |
@@ -1013,7 +1039,7 @@ Witness exit codes: 0 pass, 1 fail, 2 inconclusive (host noise, drift, or an A/A
 - **Not a grow-on-demand collection.** The universe is fixed at construction, and the capacity of XFastTrie and YFastTrie too (vEBTree has no capacity: its whole universe is allocated up front): they never grow and never rehash beyond the labelled in-place reseed.
 - **Not a compact structure.** XFastTrie is O(n*w) space, preallocated at the capacity you declare (up to about 4.6 GB at U = 2^32, capacity 2^24), and its updates cost O(w) touches. For O(n) space the answer is YFastTrie (0.4.0; its updates cost O(log log U) probes plus at most 2w - 1 word moves, amortized restructuring); for a dense universe StratifiedBitset is far smaller (tables above). vEBTree is O(U) space: about as large as StratifiedBitset, never sub-linear in U.
 - **Not hash-flood resistant.** XFastTrie's cuckoo seeds are fixed by default (and YFastTrie's inner trie shares them); adversarial keys can force kicks and reseeds, and a caller seed is no defence against an attacker who knows it (ADR 0007).
-- **Not a growable or a rank / select set (RoaringSet).** Every pool is fixed at construction and never grows (exhaustion is a `RangeError`, including a `delete` of a present key in two cases); there is no iterator, no `forEach`, no `rank` / `select` (iterate with `min()` and the `successor` walk); the set operations only COUNT (`intersects`, `intersectionSize`, `unionSize`, `differenceSize`), they never materialize a set; and it is not CRoaring's serialization format (no import / export of Roaring bytes).
+- **Not a growable, iterable or indexed-rank set (RoaringSet).** Every pool is fixed at construction and never grows (exhaustion is a `RangeError`, including a `delete` of a present key in two cases); there is no iterator and no `forEach` (iterate with `min()` and the `successor` walk); `rank` / `select` are linear walks, with no cached counts; the set operations only COUNT (`intersects`, `intersectionSize`, `unionSize`, `differenceSize`), they never materialize a set; and it is not CRoaring's serialization format (no import / export of Roaring bytes).
 - **Not a worst-case O(log log U) update.** YFastTrie's updates carry up to 2w - 1 contiguous word moves, and a split / merge / borrow is amortized; vEBTree (0.5.0) is the worst-case member, at O(U) space.
 
 ## Ecosystem

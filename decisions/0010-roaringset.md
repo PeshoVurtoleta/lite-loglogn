@@ -420,3 +420,30 @@ History above is unchanged. This Addendum supersedes the figures named below, fo
 - New own field `_lI32`: an `Int32Array` alias of the slab buffer, read by that loop. It adds no buffer
   bytes (`byteLength` is unchanged); the typed-array object itself costs about 110 to 130 B of JS heap per
   set (REPORTED: +112 and +127 B in two runs, 2026-12-27, Node v26.8.2).
+
+## Addendum 2026-12-30 -- uncached `rank` / `select` (0.8.0 unit 1)
+
+History above is unchanged. This Addendum amends P-4 (R2 rank is a cold `buildRank()`) and Q-5 (no
+rank or select). Iteration is unchanged: there is still no iterator and no `forEach`.
+
+- Built, unreleased: `rank(x)` is the number of keys < x, x an integer in [0, universe], with
+  `rank(universe) === size`. `select(k)` is the k-th smallest key, 0-based, with
+  `select(rank(x)) === x` for every key x. A bad argument returns `undefined`; neither method throws
+  or writes. No new field and no new byte: `byteLength` is unchanged.
+- Uncached. No prefix counts are kept, so `add` / `delete` pay nothing. A call reads one count per
+  live chunk below the key (two when paged), one `_top` word per 32 chunks (at most 2,048), then the
+  key's chunk: at most 17 reads on an array chunk, up to about 2,075 on a bitmap or
+  runs chunk.
+  The exact read pins are in `test/RoaringRank.test.js`.
+- Low end only: the walk starts at chunk 0, never at the nearer end. The nearer end would halve the
+  worst reads (`rank` 2,051 -> 1,030 and 67,585 -> 33,786, counted on the R2 research probe,
+  `.handoff/research/roaring-r2/logs/s0-floor.log`; not built in the engine), but it needs
+  5 more walks proven (6 in place of 3 in `select`, plus `rank`'s), adds 2 reads on small shapes
+  (the clump row 17 -> 19, which breaks the "<= 17" statement) and would make `rank` depend on the
+  size. There is no timing and no consumer. It can be added later with no API change.
+- In-word select is the table-free SWAR halving over the bitmap word's partial popcounts, written in
+  line, so no 32-bit word crosses a call (ruling Q-5 of `.handoff/PROPOSAL-roaring-r2.md`).
+- Bounded walk. `select` is bounded by the 2,048 `_top` words, the live runs and the slab's 2,048
+  words, so inconsistent counts cannot make it loop.
+- No live counts: they tax `add` + `delete` (LEDGER #85). A cold `buildRank()` waits for a named
+  consumer and then comes behind the same two methods.

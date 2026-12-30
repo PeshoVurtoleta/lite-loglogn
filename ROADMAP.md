@@ -370,7 +370,8 @@ StratifiedBitset (v0.2.0)  <-- headline; brings up witness (both sweeps) + tortu
                  (RAN 2026-12-30: live counts and Fenwick are a WALL, a cold build passes; RESEARCH.md section 27,
                  LEDGER #85; RULED the same day, .handoff/PROPOSAL-roaring-r2.md section 6: uncached
                  rank / select first, keys < x, undefined on bad arguments; buildRank() waits for a consumer;
-                 0.8.0 = rank / select, symmetricDifferenceSize, forEach)
+                 0.8.0 = rank / select, symmetricDifferenceSize, forEach;
+                 rank / select are BUILT, unreleased)
                  |
                  v
               Tier 2 (EliasFano, RoaringSet, FusionTree, IntUniverseMap, SegmentedU -- one per session)
@@ -1081,8 +1082,8 @@ byte-identical. Order and space bound stated up front on each:
   the 0 <-> 1 inflight transitions (only lite-pick Pool.js could own it; parity-pinned; copied by
   design, never imported; eligibility needs a second bitset ANDed at pick time) is a small-U consumer
   of a FastBit1024 / StratifiedBitset tier -- and it needs `rank` / `select`, which StratifiedBitset
-  does not ship (only RoaringSet R2 plans them). It is NOT a RoaringSet consumer (universes too small).
-  If rank / select is ever settled, in-word select is the one place a lookup table pays (a byte popcount
+  does not ship (RoaringSet has them, uncached; unreleased, for 0.8.0). It is NOT a RoaringSet consumer (universes too small).
+  If rank / select is ever settled for such a tier, in-word select is the one place a lookup table pays (a byte popcount
   + a 256 x 8 select table, ~2 KB; RESEARCH.md 14.7). vEBTree gains nothing from LUTs.
   (Measured 2026-12-30, RESEARCH.md section 27.2: the in-word select table wins as a
   kernel, but not in a whole bitmap select against a table-free kernel.)
@@ -1113,7 +1114,8 @@ byte-identical. Order and space bound stated up front on each:
   and w=32-capped in JS -- ship with the honest "why this is hard and when word-parallelism pays"
   note, not an early ship. **WALLED (spike 2026-11-08, RESEARCH.md section 16):** the full static node
   is 1.8-3.4x slower than a linear scan of k <= 5 keys (no PEXT); no member is planned, and the v0.8.0
-  slot is free. The honest note now lives in RESEARCH.md section 16.
+  slot went to RoaringSet `rank` / `select` (ruled 2026-12-30). The honest note now lives in RESEARCH.md
+  section 16.
 - **IntUniverseMap** (v0.9.0) -- a composition: any Tier-1 index + a parallel value/handle
   column, turning membership into an ordered integer->payload map. Inherits the chosen index's
   bound and space.
@@ -1251,7 +1253,7 @@ which fits this family's bounded-in-U theme (section 2).
 | id | milestone | content | size |
 | --- | --- | --- | --- |
 | **R1** | core set | top-level chunk index + array / bitmap / run containers from a slab pool; `add` / `delete` / `has` / `successor` / `predecessor` / `size` / iterate; conversions at the 4,096 crossover | large |
-| **R2** | set algebra | `union` / `intersect` / `difference` / `xor` container by container (galloping intersection for array x array); `rank` / `select` from a prefix-cardinality column | medium |
+| **R2** | set algebra | `union` / `intersect` / `difference` / `xor` container by container (galloping intersection for array x array); `rank` / `select` (built uncached, unreleased, for 0.8.0; no prefix column) | medium |
 | **R3** | interop | read / write the portable RoaringFormatSpec; deserialize into pooled containers; fail closed on a malformed stream | medium |
 | R4 *(candidate, 2026-10-21)* | zero-copy view | a read-only `RoaringView` over an `ArrayBuffer` in the portable format: `has` / `successor` jump to one container through the offset header, with no per-container allocation. Reads go through `DataView` (cookie-12347 streams can put containers at odd offsets) | medium |
 
@@ -1371,7 +1373,7 @@ which fits this family's bounded-in-U theme (section 2).
     (ours caches it in `_card`); in-word select upstream is popcount halving + <= 7 lowest-bit clears, no PDEP.
     Two further options for the cross-chunk prefix: the dirty watermark, and a count pyramid shaped like
     `_top` (+2 increments per write, bounded reads). lite-pick needs only the in-chunk part (cap <= 2^16 is one
-    chunk). The R0 ruling (cold `buildRank()`) stands until the spike's decision sheet is handshaken.
+    chunk). The sheet was handshaken 2026-12-30: uncached `rank` / `select` are built (unreleased, for 0.8.0) and `buildRank()` waits for a named consumer (LEDGER #85).
 - **Input for R3 / R4:** a private snapshot is a copy of the six typed arrays. The portable format stays R3.
 - **Open:**
   - the version slot and the ADR number: ruled at R0 (0.6.0; decisions/0010).

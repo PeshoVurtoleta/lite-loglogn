@@ -408,6 +408,10 @@ export interface RoaringSetDump {
  * unchanged), so `add` AND `delete` can throw on a valid key (a delete may need
  * a slot: deleting from a FULL chunk, or splitting a small-runs run past 32 runs).
  *
+ * rank / select (number of keys < x; k-th smallest key, 0-based) are cold and linear: no
+ * counts are cached, so they read the chunks below the key, then the key's chunk (see the
+ * members). A bad argument -> undefined. For iteration use the successor walk.
+ *
  * Hot methods allocate 0 bytes in optimized code for keys < 2^30. A returned key >= 2^31 on Node
  * (>= 2^30 on Chrome / Electron, pointer-compressed) boxes as a HeapNumber when
  * the returning call is not inlined. On V8 14.6 (Node v26.8.2) successor /
@@ -482,6 +486,20 @@ export class RoaringSet {
     min(): number | undefined;
     /** Largest key, or undefined if empty. */
     max(): number | undefined;
+
+    /**
+     * Number of keys strictly less than x, in [0, size]. x is an integer in [0, universe]; rank(universe) === size.
+     * A bad x (not a number, not an integer, out of range) returns undefined. Never throws, never writes.
+     * Cost, no cache: inside the key's chunk <= 17 reads (array) or up to about 2,075 (bitmap, runs); for the chunks below x, one read per live
+     * chunk (two when paged) plus one per 32 chunks (at most 2,048). A count >= 2^31 may box.
+     */
+    rank(x: number): number | undefined;
+
+    /**
+     * The k-th smallest key, 0-based: select(rank(x)) === x for every key x. k outside [0, size), or not an integer: undefined.
+     * Never throws, never writes. A returned key >= 2^31 may box, as successor's does.
+     */
+    select(k: number): number | undefined;
 
     /**
      * Cold, O(live chunks). Re-encodes chunks by these rules only (no other chunk moves; a large-slot array

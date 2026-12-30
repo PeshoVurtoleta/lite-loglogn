@@ -3508,6 +3508,162 @@ export class RoaringSet {
     }
 
     /**
+     * Cold, linear: no counts are cached. Number of keys strictly less than x, in [0, size]. x is an integer in
+     * [0, universe]; rank(universe) === size; -0 acts as 0. A bad x (not a number, not an integer, out of range)
+     * returns undefined. Never throws, never writes. Cost: for the chunks below x, one read per live chunk (two when
+     * paged) plus one per 32 chunks (at most 2,048); inside x's own chunk at most about 17 reads (array) or 2,075
+     * (bitmap, runs). In optimized code allocates nothing for counts < 2^30; a count >= 2^31 on Node (>= 2^30
+     * pointer-compressed) may box.
+     * @param {number} x
+     * @returns {number|undefined}
+     */
+    rank(x) {
+        if (typeof x !== 'number') return undefined;
+        if ((x >>> 0) !== x || (!(x <= this._lo) && !(x < this._u))) return x === this._u ? this._size : undefined;
+        const c = x >>> 16;
+        const pc = c >>> 5;
+        const t = this._top;
+        const card = this._card;
+        let n = 0;
+        for (let p = 0; p <= pc; p++) { // <= 2,048 words, <= 32 bits each
+            let v = t[p] | 0;
+            if (p === pc) v &= ~(-1 << (c & 31));
+            for (; v !== 0; v &= v - 1) n += card[this._mi((p << 5) | (31 - Math.clz32(v & -v)))] + 1;
+        }
+        return n + this._rankIn(this._mi(c), x & 0xFFFF);
+    }
+
+    /**
+     * Cold. Keys of row m's container below lo (0..65535), a Smi; an empty row (kind 0) -> 0. One search for the
+     * arrays. Loop bounds: a bitmap counts lo >>> 5 words (<= 2,047) plus one masked word, runs add the lengths of
+     * the runs below lo (<= the live runs).
+     */
+    _rankIn(m, lo) {
+        const k = this._kind[m];
+        if (k === 0) return 0;
+        if (k === 6) return lo;
+        const slot = this._slot[m];
+        if (k === 7) return slot < lo ? 1 : 0;
+        if (k === 1) {
+            const len = this._card[m] + 1;
+            return this._lb16(this._sData, slot << 6, len, lo);
+        }
+        if (k === 2) return this._lbArr(slot, lo);
+        let n = 0;
+        if (k === 3) {
+            const u32 = this._lU32;
+            const b = slot << 11;
+            const w = lo >>> 5;
+            const h = lo & 31;
+            for (let i = 0; i < w; i++) n += popcnt32(u32[b + i] | 0);
+            return h === 0 ? n : n + popcnt32(u32[b + w] & ~(-1 << h));
+        }
+        const u16 = k === 5 ? this._sData : this._lU16;
+        const b = k === 5 ? slot << 6 : slot << 12;
+        const nr = this._runs[m] + 1;
+        const r = this._lbRun(u16, b, nr, lo);
+        for (let i = 0; i < r; i++) n += u16[b + (i << 1) + 1] + 1;
+        if (r < nr) {
+            const s = u16[b + (r << 1)];
+            if (s < lo) n += lo - s;
+        }
+        return n;
+    }
+
+    /**
+     * Cold, linear: no counts are cached. The k-th smallest key, 0-based: select(rank(x)) === x for every key x.
+     * k outside [0, size), or not an integer: undefined; -0 acts as 0. Never throws, never writes. Cost: one read per
+     * live chunk up to the key's (two when paged) plus one per 32 chunks (at most 2,048); inside the key's chunk
+     * three reads (array), or a walk over at most 2,048 bitmap words or the live runs. In optimized code allocates
+     * nothing for keys < 2^30; a returned key >= 2^31 on Node (>= 2^30 pointer-compressed) may box, as successor's
+     * does.
+     * @param {number} k
+     * @returns {number|undefined}
+     */
+    select(k) {
+        if (typeof k !== 'number' || (k >>> 0) !== k || !(k < this._size)) return undefined;
+        const t = this._top;
+        const card = this._card;
+        let r = k;
+        for (let p = 0; p < 2048; p++) { // every level-0 word of _top, <= 32 bits each
+            for (let v = t[p] | 0; v !== 0; v &= v - 1) {
+                const c = (p << 5) | (31 - Math.clz32(v & -v));
+                const m = this._mi(c);
+                const n = card[m] + 1;
+                if (r < n) {
+                    const lo = this._selIn(m, r | 0); // r <= 65,535: a Smi crosses, -0 dies
+                    return lo < 0 ? undefined : ((c << 16) | lo) >>> 0;
+                }
+                r -= n;
+            }
+        }
+        return undefined;
+    }
+
+    /**
+     * Cold. Low 16 bits of the j-th key (0-based) of row m's live container, j < its card. -1 = j is past the keys a
+     * bitmap or run container holds. Loop bound: the live runs (runs only; a Uint16 field, so <= 65,536).
+     */
+    _selIn(m, j) {
+        const k = this._kind[m];
+        if (k === 6) return j;
+        const slot = this._slot[m];
+        if (k === 7) return slot;
+        if (k === 1) return this._sData[(slot << 6) + j];
+        if (k === 2) return this._lU16[(slot << 12) + j];
+        if (k === 3) return this._selBmp(slot, j);
+        const u16 = k === 5 ? this._sData : this._lU16;
+        const b = k === 5 ? slot << 6 : slot << 12;
+        const nr = this._runs[m] + 1;
+        for (let i = 0; i < nr; i++) {
+            const n = u16[b + (i << 1) + 1] + 1;
+            if (j < n) return u16[b + (i << 1)] + j;
+            j -= n;
+        }
+        return -1;
+    }
+
+    /**
+     * Cold. The j-th set bit (0-based) of bitmap slab `slot`; -1 when it holds <= j. Loop bound: the slab's 2,048
+     * words, one SWAR count each. The select inside the word halves over the same partial sums and is written in line,
+     * so no 32-bit word crosses a call.
+     */
+    _selBmp(slot, j) {
+        const u32 = this._lU32;
+        const base = slot << 11;
+        for (let i = 0; i < 2048; i++) {
+            const v = u32[base + i];
+            const a = v - ((v >>> 1) & 0x55555555);
+            const b = (a & 0x33333333) + ((a >>> 2) & 0x33333333);
+            const c = (b + (b >>> 4)) & 0x0F0F0F0F;
+            const n = Math.imul(c, 0x01010101) >>> 24;
+            if (j < n) {
+                let r = j;
+                let t = (c + (c >>> 8)) & 255;
+                let m = (t - 1 - r) >> 31;
+                let s = 16 & m;
+                r -= t & m;
+                t = (c >>> s) & 15;
+                m = (t - 1 - r) >> 31;
+                s += 8 & m;
+                r -= t & m;
+                t = (b >>> s) & 7;
+                m = (t - 1 - r) >> 31;
+                s += 4 & m;
+                r -= t & m;
+                t = (a >>> s) & 3;
+                m = (t - 1 - r) >> 31;
+                s += 2 & m;
+                r -= t & m;
+                t = (v >>> s) & 1;
+                return (i << 5) | (s + ((t - 1 - r) >>> 31));
+            }
+            j -= n;
+        }
+        return -1;
+    }
+
+    /**
      * Cold, O(chunks both sets hold). True iff the two sets share at least one key (stops at the first
      * shared key). `other` must be a RoaringSet of the same universe (either layout, a direct x paged pair
      * included; any pageBits): otherwise TypeError (not a RoaringSet) or RangeError (universe mismatch).

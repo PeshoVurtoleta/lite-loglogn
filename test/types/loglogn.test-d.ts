@@ -570,19 +570,38 @@ rcd.kind = 'full';
 // @ts-expect-error -- dump fields are readonly.
 rdump.size = 1;
 
-// No forEach, iterator, rank, select, successorInto or static KNOBS.
+// No forEach, iterator, successorInto or static KNOBS.
 // @ts-expect-error -- no forEach.
 r1.forEach(() => {});
 // @ts-expect-error -- not iterable.
 for (const k of r1) void k;
-// @ts-expect-error -- no rank.
-r1.rank(5);
-// @ts-expect-error -- no select.
-r1.select(5);
 // @ts-expect-error -- no successorInto.
 r1.successorInto(5, new Float64Array(1));
 // @ts-expect-error -- no static KNOBS.
 void RoaringSet.KNOBS;
+
+// rank / select: number in, number | undefined out.
+const rrk: number | undefined = r1.rank(5);
+const rsl: number | undefined = r1.select(0);
+void rrk; void rsl;
+// @ts-expect-error -- rank may return undefined.
+const rrkn: number = r1.rank(5);
+// @ts-expect-error -- select may return undefined.
+const rsln: number = r1.select(0);
+void rrkn; void rsln;
+// @ts-expect-error -- rank takes a number.
+r1.rank('5');
+// @ts-expect-error -- select takes a number.
+r1.select('0');
+// @ts-expect-error -- rank needs an argument.
+r1.rank();
+// @ts-expect-error -- select needs an argument.
+r1.select();
+// No cold rank build.
+// @ts-expect-error -- no buildRank.
+r1.buildRank();
+// @ts-expect-error -- no rankReady.
+void r1.rankReady;
 
 // Distinct from vEBTree in both directions.
 // @ts-expect-error -- a RoaringSet is not a vEBTree (no bits).

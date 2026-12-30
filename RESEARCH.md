@@ -1466,7 +1466,7 @@ Checked here; what holds is settled, what does not is marked.
   - vEBTree has no rank / select (size is a counter).
   - The one LUT that pays is in-word select (byte popcount + a 256 x 8 table), for a future rank / select:
     see the lite-pick consumer lead (ROADMAP section 7).
-  - Argued from the code and instruction counts; not timed.
+  - Argued from the code and instruction counts; not timed. (Measured 2026-12-30, RESEARCH.md section 27.2: the in-word select table wins as a kernel, but not in a whole bitmap select against a table-free kernel.)
 - Keys >= 2^31 (G2 torture, 2026-11-03, PRELIMINARY host, 1 run each; .handoff/evidence/veb-g2-b2-torture-*):
   - STORED keys >= 2^31 add 0 B per 65,536 ops while every argument / return stays < 2^30 (V4, U = 2^31 + 1,
     16 / 16 windows): the raw uint32 header slots (C-11) do not box.
@@ -2221,3 +2221,75 @@ restated. Nothing was run on this package, not ruled. The leads for lite-logn ar
   keys. An array container holds at most 4,096.
 - **A citation for vEBTree.** Page 152 lists stratified trees (van Emde Boas, Kaas and Zijlstra, Math. Systems Theory
   10, 1977, 99-127) among priority queues, with O(log log M) operations for keys in [0, M).
+
+## 27. RoaringSet `rank` / `select` (spike R2 S0-S2, 2026-12-30) -- live counts are a WALL; a cold build passes; arrays need nothing
+
+Spike-first research, no shipped code changed. Input: `.handoff/research/roaring-r2/INTAKE-2026-11-07.md` (prior art, checked) and INTAKE-r2-2026-12-30.md
+(kill rules, fixed before the runs; one exception, the in-word table's comparator, changed after the preliminary run: 27.2). Record: PROGRESS.md, probes and logs in the same folder. PROPOSAL: `.handoff/PROPOSAL-roaring-r2.md`. LEDGER #85.
+Engine: v0.7.2 (9f1acf6, LogLogN.js c6af4dea) and copies of it with count-checked patches. rank(x) = keys < x; select(k) = the k-th key, 0-based.
+Read counts, bytes and the writer proof are DETERMINISTIC. ns and ratios are REPORTED: one CPU (Apple M4 Pro), Node v26.8.2, V8 14.6.202.34, K = 11
+interleaved rounds, 3 compilations per column, median [q1..q3], oracle before timing, A/A twin, must-fail SLOW, 0 B/op with a planted-box control,
+TurboFan checked at start and end. Runs: S1 and S2 PRELIMINARY 2026-12-29 23:30Z / 23:35Z (load1 2.9 to 3.6), then the deciding lanes once in one `quiet-lock run --strict` hold, 23:41:11 to 23:42:36Z, host QUIET (load1 2.24 at the lock, 2.79 at the end). Ranges below cover both runs unless marked.
+
+### 27.1 S0, the floor: worst typed-array reads of one uncached call
+
+| shape | rank | select |
+|---|---|---|
+| one array chunk, <= 4,096 keys | 17 | 5 |
+| one small chunk, 64 keys | 11 | 5 |
+| one bitmap chunk | 2,051 | 2,052 |
+| one runs chunk, 2,047 runs | 2,073 | 2,052 |
+| 65,536 live SINGLE chunks, direct | 67,585 | 67,586 |
+| 65,024 live SINGLE chunks, paged | 132,098 | 132,082 |
+
+- An array chunk is already fast: the offset LUT of 0.7.0 is a rank prefix. A set in one chunk with at most 4,096 keys, written only by add / delete, stays SINGLE, small or array and needs no counts. `addRange` /
+  `runOptimize` can turn it into runs, which rank by a linear sum. lite-pick's caps go up to ~2^16, so only its caps <= 4,096 are covered.
+- Starting from the nearer end halves the bitmap and runs rows (1,029 to 1,053) and costs rank 2 reads more on the short ones.
+
+### 27.2 S1, inside one chunk
+
+- Live counts per 1,024 bits: rank 98 / select 100 reads (cold prefix: 37 / 44). `_bmpSet` 171 -> 200 B, `_bmpClear` 183 -> 212 B, no inlining decision
+  changes. A bitmap add + delete pair reads 1.123 [1.120..1.132] / 1.136 [1.103..1.152] at 8,192 keys and 1.136 [1.125..1.144] / 1.105 [1.101..1.119] at 32,768 (preliminary / strict). The limit was 1.10: WALL.
+- In absolute terms that is 1.4 to 1.8 ns per pair, against ~760 ns for a scanned bitmap rank (PRELIMINARY) and ~43 ns for a counted one. The rule is relative
+  to a very short op; a caller that ranks bitmaps often would still win. No such caller exists today.
+- Runs have no cheap live column: an inserted run shifts every later sample. A cold build has no such problem (60 / 46 reads on 2,047 runs).
+- In-word select. As a kernel the 256 x 8 table with a BRANCHLESS byte find is the fastest from 2 bits up: 1.9 ns, against 3.3 ns for a table-free
+  branchless descent over the SWAR partial counts (`swar`), 4.5 to 10.5 ns for the clear-lowest loop, 9.2 to 15.4 ns for popcount halving (CRoaring / Java) and
+  5.7 to 6.5 ns for the table with a branchy byte find (PRELIMINARY). At 1 bit the loop is the fastest (1.3 ns).
+- In a whole bitmap select it reads 0.984 to 1.008 x `swar` at four cards (strict; the reading rule asked for < 0.95), and halving reads 1.197 to 1.267.
+  Disclosure: the original comparator was popcount halving, and against it the table passed both lines (whole select 0.760 to 0.814,
+  PRELIMINARY). After that run and before the strict one the comparator became `swar`, the best table-free kernel at 2 bits and up; against it the table fails.
+  So 14.7's "the one LUT that pays is in-word select" holds for the kernel only.
+
+### 27.3 S2, across chunks
+
+| form | reads at 65,536 chunks (rank / select) | add / delete bytecode | pair, x base | inlining | verdict |
+|---|---|---|---|---|---|
+| base, uncached | 67,585 / 67,586 | 942 / 1,002 | 1 | | |
+| cold prefix per 64 chunks + a flag | 68 / 79 | 947 / 1,007 | 0.97 to 1.03 | same | passes |
+| the same + a dirty watermark | 68 / 79 | 958 / 1,018 | 0.97 to 1.04 | same | passes |
+| live count pyramid (per 64 and 4,096 chunks) | 145 / 148 | 1,090 / 1,088 | 1.01 to 1.51, over 1.10 in 3 of 6 lanes | loses `_topSet` / `_topClear` | WALL |
+| Fenwick over chunks | 18 / 18 | 1,090 / 1,088 | 1.15 to 2.13, over 1.10 in 6 of 6 | loses `_topSet` / `_topClear` | WALL |
+
+- A cold build is not free. add(a) + delete(b) leaves `size` as it was, so no existing field shows staleness; failing closed needs one store in add and one in
+  delete. Measured here for the first time: 5 B each, no inlining change, timing inside or next to the A/A band.
+- A cold build reads every live chunk; an uncached query reads only up to its key. Break-even in worst-case reads (arithmetic from the counts): one
+  bitmap, the 2nd query per build; 16 bitmaps at 2^20, the 17th (32,832 against 2,066 per query); 65,536 SINGLE at 2^32, the 4th (262,144 against
+  67,585). A uniform query reads about half the worst case, so expect about twice these. With a write between every two queries a cold build loses.
+- Space of the cold form: 128 B per large slab + 4 B per 64 chunks (36,992 B at default pools, U = 2^32). A prefix per chunk would be 262,144 B.
+
+### 27.4 The writer proof, and three traps
+
+- Every update site was removed alone; the check caught all of them: pyramid 16 / 16, Fenwick 16 / 16, bitmap counts 5 / 5, flag 5 / 5, watermark 5 / 5.
+- Trap: at first the runOptimize mark could be removed without a red, in both cold forms (in a second version of the fuzz the clear mark too; that log
+  was not kept). A stale mark is sticky, so only the FIRST write after a build can
+  expose a missing one, and random ops almost never put a convertible chunk there. The fix is a matrix: 10 chunk shapes x 8 writers, each as the
+  first write after a build.
+- Trap: with the addRange mark missing, `select` does not answer wrong, it never returns. A shipped select needs a bounded walk besides the mark.
+- Trap: a SLOW control of a fixed 80 ns cannot fail an op of 1,100 ns. 6 lanes of the first S1 run read SLOW 1.039 to 1.095 and were
+  VOID for that; one of them (mix at 8,192 keys) also failed A/A at 0.935. Size the control per lane.
+
+### 27.5 Not measured
+
+- A pyramid whose update is merged into the `_card` writes; the walk from the nearer end (reads only); buildRank() in ns; 256- and 512-bit blocks; uneven bitmaps in
+  time (reads were counted on one); Linux, other Node versions.

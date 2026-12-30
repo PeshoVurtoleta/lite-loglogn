@@ -9,7 +9,7 @@ cleared.*
 Numbering note: entries are numbered once, in section order (A #1-#16, B #17-#29, C #30-#39, D
 #40-#46, #54); #55 is at the end of section A; #47-#51 are the 2026-11-06 pre-release audit (end of
 section B); #52 and #53 are in section C (after #39). #56 and #57 are at the end of section B (after #51); #58 is at the end of
-section C (after #53). #59 is at the end of section A (after #55); #60 at the end of section B (after #57); #61 and #62 at the end of section C (after #58). #65 and #66 are at the end of section B (after #60, under "Pre-release audit 2026-12-07"); #67 at the end of section C (after #62); #68 at the end of section D (after #54); #69 at the end of section C (after #67). #63 and #64 are the audit fix burst's batch b (both section B, placed after #66). #70, #71 and #72 are at the end of section D (after #68). #73 is at the end of section C (after #69). #74 and #76 are at the end of section D (after #72, in that order); #75 is at the end of section C (after #73). #77-#80 are the 2026-12-26 pre-release audit (end of section B, after #64, under its own heading). #81 is at the end of section D (after #76). #82 and #83 are the 2026-12-27 scoped audit (end of section B, after #80, under its own heading). #84 is at the end of section C (after #75). A new entry takes the next free number (#85 on) and is placed at the end of its
+section C (after #53). #59 is at the end of section A (after #55); #60 at the end of section B (after #57); #61 and #62 at the end of section C (after #58). #65 and #66 are at the end of section B (after #60, under "Pre-release audit 2026-12-07"); #67 at the end of section C (after #62); #68 at the end of section D (after #54); #69 at the end of section C (after #67). #63 and #64 are the audit fix burst's batch b (both section B, placed after #66). #70, #71 and #72 are at the end of section D (after #68). #73 is at the end of section C (after #69). #74 and #76 are at the end of section D (after #72, in that order); #75 is at the end of section C (after #73). #77-#80 are the 2026-12-26 pre-release audit (end of section B, after #64, under its own heading). #81 is at the end of section D (after #76). #82 and #83 are the 2026-12-27 scoped audit (end of section B, after #80, under its own heading). #84 is at the end of section C (after #75). #85 is at the end of section A (after #59). A new entry takes the next free number (#86 on) and is placed at the end of its
 section; existing numbers never move. Commit ids are as on `main` after the maintainer's
 message rewrites (see #42); a pre-rewrite id appears only in #42, as the id that moved
 (a57c46f, f480ab4, 5601706 are not on main). `.handoff/` is gitignored: its paths resolve in
@@ -28,19 +28,19 @@ vEB PLAN A9, vEB PLAN C-19).
 1. **A gate fails open until a control proves it closed.** Every checker row needs a control
    that fails on that row alone; an unknown kind, a NaN, a write undone before the compare, a
    crashed or timed-out mutant is a FAIL, never a pass. An exemption outlives the line it
-   excused unless a must-fail deletes it with that line. *(#22, #23, #24, #25, #26, #28, #49, #60, #61, #63, #64, #70, #71, #72, #75, #77, #79, #80, #81, #82, #83, #84)*
+   excused unless a must-fail deletes it with that line. *(#22, #23, #24, #25, #26, #28, #49, #60, #61, #63, #64, #70, #71, #72, #75, #77, #79, #80, #81, #82, #83, #84, #85)*
 2. **An expected value never comes from the thing it checks.** Not from the code or list under
    test, not from a constant, not from one PRNG stream that also draws the ops. *(#27, #46, #70, #83)*
 3. **Bytes in a hot body are the budget.** A dead exit, an inline `instanceof`, an early reject
    or a size-class promote costs bytecode the inliner counts; every hot body is pinned and
    every shrink is re-counted. *(#3, #5, #11, #35, #63)*
 4. **No hot-path tax for a cold benefit.** Optimise, rank and reject in a cold call the user
-   chooses, never on every add / delete / has. *(#5, #7)*
+   chooses, never on every add / delete / has. *(#5, #7, #85)*
 5. **At large U, space picks the layout.** A design that costs a fixed share of U up front
    loses to one that pays per live chunk, even at +1 to +4 reads. *(#1, #4, #9)*
 6. **A timing verdict is only as good as its control's isolation and the host state.** A
    shared instance, a lane-structural probe drift or a loaded host each moved a verdict; quote
-   ranges across runs, never one run. *(#31, #33, #34, #61, #62)*
+   ranges across runs, never one run. *(#31, #33, #34, #61, #62, #85)*
 7. **Timers and floors come from a measured worst, with headroom, on the build they guard.**
    *(#32, #37)*
 8. **Counts, traces and searches each prove one thing.** Counts are not time; EXPECTED is not
@@ -216,6 +216,24 @@ vEB PLAN A9, vEB PLAN C-19).
 - Words are WITHIN or SLOWER, never FASTER (C-42). No lane is quotable as "B' is slower" beyond WITHIN / SLOWER: the word is the harness's, per lane, against the fixed 0.95..1.05 band (ab.mjs `word`: SLOWER iff med > 1.05 and q1 > 1, FASTER iff med < 0.95 and q3 < 1).
 - Does not show: any other site (B' changes only the `_lbArr` calls in add / delete), or a law about branchy vs branchless. It answers R-3 for add / delete on this build and one host. Related: #53 (the add + delete cost of the branchless search); B' did not recover it on top of the LUT, on these lanes.
 - Sources: `.handoff/evidence/roaring-search/mode-b/run4.log`, `run5.log` (RESULT pair lines), `bprime-patch.json`, `.handoff/PLAN-roaring-search.md` C-31 / C-42 / B-A1 / B-A21; RESEARCH.md section 22; #53.
+
+### #85 -- Live rank counts in RoaringSet: a tax on add / delete in every form *(WALL 2026-12-30, spike R2 S1 / S2; engine v0.7.2 / c6af4dea)*
+- Question: can `rank` / `select` be bounded without taxing the writes? Kill rule, fixed before the run: an inlining decision lost in add / delete, or an
+  add + delete pair above 1.10 x base with q1 > 1.
+- Refused: counts per 1,024 bits in a bitmap (pair 1.105 to 1.136); a count pyramid over chunks (1.01 to 1.51, over 1.10 in 3 of 6 lanes, and `_topSet` / `_topClear` leave add / delete); Fenwick over
+  chunks (1.15 to 2.13, over 1.10 in 6 of 6, same inlining loss). Fenwick had lost in #7 on an expectation only; it now has a measurement.
+- Passed: a cold `buildRank()` with one stale mark per write (pair 0.97 to 1.03; add and delete +5 B each). #7 already ruled a cold
+  `buildRank()` into R2, without a measurement; RULED 2026-12-30 (PROPOSAL-roaring-r2.md Q-3): uncached `rank` / `select` ship first, `buildRank()` waits for a
+  named consumer.
+- Not needed at all: an array chunk (<= 4,096 keys) ranks in <= 17 reads through the 0.7.0 LUT.
+- Trap (Law 1): the writer proof passed one mutant (runOptimize) in both cold forms at first. A stale mark is sticky, so only the first write after a build can expose a missing one; a random fuzz
+  almost never lands there. Test every writer as the first write after a build.
+- Trap: a stale select can loop forever, not only answer wrong (the addRange mutant, both cold forms, killed at 40 s). Bound the walk as well as marking it.
+- Trap (Law 6): a must-fail SLOW of fixed size stops failing on a long op. Size it per lane.
+- Does not show: that a caller who ranks bitmaps often would lose with live counts. The tax is about 1.4 to 1.8 ns per pair, one scan about 760 ns (PRELIMINARY, 1 run). Such a consumer is the new
+  mechanism that reopens this entry.
+- Tier: bytes, reads and the proof DETERMINISTIC; ratios REPORTED (Apple M4 Pro, Node v26.8.2, K = 11, 3 compilations). Runs: S1 and S2 PRELIMINARY 2026-12-29 23:30Z / 23:35Z (load1 2.9 to 3.6), then the deciding lanes once in one `quiet-lock run --strict` hold, 23:41:11 to 23:42:36Z, host QUIET (load1 2.24 at the lock, 2.79 at the end). Ranges above cover both runs unless marked.
+- Sources: RESEARCH.md section 27; `.handoff/research/roaring-r2/` (INTAKE-r2-2026-12-30.md, PROGRESS.md, logs/); #2, #5, #7; prior art: Java FastRankRoaringBitmap #871.
 
 ---
 

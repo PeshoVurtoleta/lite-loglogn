@@ -367,6 +367,10 @@ StratifiedBitset (v0.2.0)  <-- headline; brings up witness (both sweeps) + tortu
                  |
                  v
         RoaringSet R2 spike S0-S2 (rank / select; one research session; .handoff/research/roaring-r2/)
+                 (RAN 2026-12-30: live counts and Fenwick are a WALL, a cold build passes; RESEARCH.md section 27,
+                 LEDGER #85; RULED the same day, .handoff/PROPOSAL-roaring-r2.md section 6: uncached
+                 rank / select first, keys < x, undefined on bad arguments; buildRank() waits for a consumer;
+                 0.8.0 = rank / select, symmetricDifferenceSize, forEach)
                  |
                  v
               Tier 2 (EliasFano, RoaringSet, FusionTree, IntUniverseMap, SegmentedU -- one per session)
@@ -1080,6 +1084,8 @@ byte-identical. Order and space bound stated up front on each:
   does not ship (only RoaringSet R2 plans them). It is NOT a RoaringSet consumer (universes too small).
   If rank / select is ever settled, in-word select is the one place a lookup table pays (a byte popcount
   + a 256 x 8 select table, ~2 KB; RESEARCH.md 14.7). vEBTree gains nothing from LUTs.
+  (Measured 2026-12-30, RESEARCH.md section 27.2: the in-word select table wins as a
+  kernel, but not in a whole bitmap select against a table-free kernel.)
   (b) lite-pick ConsistentHash uses a Maglev table (O(1)); a Karger ring would be a successor query
   over the 32-bit hash space -- a possible REPORTED recipe / foil ("Maglev vs ring successor:
   XFastTrie / sorted array"). Source: LitePick/.handoff/XPKG-loglogn.md.
@@ -1393,7 +1399,8 @@ Output: the best-version draft, plus a decision sheet for the maintainer handsha
   (32 / 2048), the bitmap summary built while setting.
 - Keys >= 2^31 box on return: documented in R1 (as vEBTree CV7); a signed / `successorInto` API in R2.
 - Delete from a FULL chunk falls back to a large slot, as add does. Ingestion: `addRange` building runs directly + a
-  documented `runOptimize` cadence. R2 rank: a cold `buildRank()`. The planner shrinks successor / predecessor
+  documented `runOptimize` cadence. R2 rank: a cold `buildRank()` (AMENDED 2026-12-30: uncached rank / select ship first,
+  `buildRank()` waits for a named consumer; LEDGER #85). The planner shrinks successor / predecessor
   (both over the 460 B single-inline limit).
 - Version slot 0.6.0; ADR `decisions/0010-roaringset.md`.
 - PROPOSAL pass RULED (2026-11-04; `.handoff/archive/0.6.0/PROPOSAL-roaringset.md`): Q-1 the layout is paged iff its metadata is

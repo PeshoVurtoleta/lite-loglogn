@@ -1148,7 +1148,7 @@ export function attributionLine(hi) {
 const CR_CLASS = 'export class RoaringSet {\n';
 // has(): its header and the first 8 body lines (RoaringSet-only text: _mi / _kind; a second has(x) in the
 // class cannot be a pure insertion). Inject AFTER: the lo line is the last anchor line.
-const CR_HAS_ANCHOR = "    has(x) {\n        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && x >= this._u)) return false;\n" +
+const CR_HAS_ANCHOR = "    has(x) {\n        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && !(x < this._u))) return false;\n" +
     '        const c = x >>> 16;\n        const m = this._mi(c);\n        const k = this._kind[m];\n' +
     '        if (k === 0) return false;\n        if (k === 6) return true;\n        const lo = x & 0xFFFF;\n';
 // add()'s array -> bitmap promote call site (hot body; must sit inside RoaringSet's add()). Inject BEFORE.

@@ -2,6 +2,6 @@
   "file": "LogLogN.js",
   "from": "// --- StratifiedBitset (0.2.0)",
   "to": "next \"\\n// --- \" marker or EOF",
-  "bytes": 8512,
-  "sha256": "73a8d7e70ff33b2082a260760a4e089e10e5d01784ec6b5406c04255facf4351"
+  "bytes": 8524,
+  "sha256": "0f1e29e57dffa83d06a5547bf89f8746c7439361a43bef9d17a08009bee84c90"
 }

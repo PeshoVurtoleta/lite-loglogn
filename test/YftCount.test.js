@@ -123,7 +123,7 @@ function mutate(edits) {
     return 'data:text/javascript;base64,' + Buffer.from(text).toString('base64');
 }
 
-const YHAS = "    has(x) {\n        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && x >= this._u)) return false;\n        this._x._q[0] = x;";
+const YHAS = "    has(x) {\n        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && !(x < this._u))) return false;\n        this._x._q[0] = x;";
 const MUTANTS = {
     // _lb scans the run linearly: the same answers, s reads on an absent-above query
     linearBucket: [['        while (lo < hi) {\n            const m = (lo + hi) >>> 1;\n            if (bk[m] < x) lo = m + 1;\n            else hi = m;\n        }',

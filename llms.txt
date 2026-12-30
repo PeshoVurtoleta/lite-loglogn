@@ -473,7 +473,7 @@ measurements" below (REPORTED, gates nothing).
   StratifiedBitset and vEBTree, level-table touches for XFastTrie, touches + bucket reads + word moves for YFastTrie), seeded oracle fuzz,
   sibling oracles (lite-o1 BitSet / EliasFano, lite-logn Scapegoat + SortedArray;
   0 divergences), space pins, tier parity, bytecode-size gates, byte pins of
-  the StratifiedBitset, XFastTrie and YFastTrie regions (the 0.7.2 build, sha256 c6af4dea..., no longer the 0.2.0 / 0.4.1 bytes),
+  the StratifiedBitset, XFastTrie and YFastTrie regions (the 0.8.0 development build, sha256 e324f78b..., no longer the 0.2.0 / 0.4.1 bytes),
   and the key-guard B/call gate (test/BoxFreeBcall.test.js: interpreter, Sparkplug and Maglev, a key below _lo and x === _lo;
   0.00 B/call except successor of StratifiedBitset and RoaringSet at x === _lo in the interpreter and Sparkplug, pinned at 16.00
   with a HeapNumber universe alive. Limits: one path per key and method (real inserts, removals, container kinds, paged layout

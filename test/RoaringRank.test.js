@@ -1,5 +1,5 @@
 /**
- * @zakkster/lite-loglogn -- RoaringSet rank / select (0.8.0 unit 1, PLAN-roaring-rank-select A-1..A-6;
+ * @zakkster/lite-loglogn -- RoaringSet rank / select (0.8.0 unit 1, PLAN-roaring-rank-select A-1..A-6, A-11 of PLAN-bf84;
  * DETERMINISTIC tier, no timing assertion). The oracle, the shapes and the read pins live in
  * test/_roaring-rank-worker.mjs (header); each lane runs in its own Worker under a kill timer, so a hang, a
  * worker error or a missing result fails its test.
@@ -7,7 +7,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { startRankJob } from './_roaring-rank-worker.mjs';
+import { LANES, startRankJob } from './_roaring-rank-worker.mjs';
 
 const HANG_MS = 120000;
 const T = { timeout: HANG_MS + 10000 };
@@ -62,4 +62,24 @@ test('A-6 / A-5: exact typed-array reads per shape; nothing written', T, async (
     clean(r);
     // 9 one-chunk + 4 many-chunk + all keys + 3 random-key shapes
     assert.equal(r.stats['A-6'].shapes, 17);
+});
+
+// Regression pins, this test and the next: the engine already answers these; the three A-11 mutant rows are the
+// must-fail controls of the lane.
+test('A-11: rank / select after a throwing write, a page return and clear() twice equal the model', T, async () => {
+    const r = await job('A-11');
+    clean(r);
+    const s = r.stats['A-11'];
+    // add(4C) and addRange over a full page pool, add(C+10) with no small pool, add(C+1000) with no large slot
+    assert.equal(s.throws, 4);
+    assert.equal(s.pageReturns, 1);
+    // direct and paged, twice each
+    assert.equal(s.clears, 4);
+    // a check of a set of n keys is 1 size + 24 ranks + n + 1 selects = 26 + n: the page scenario 3 x 30 + 27, the two
+    // other throws 29 + 290, clear 2 x (129 + 2 x 26 + 129)
+    assert.equal(s.checks, 1056);
+});
+
+test('every lane of the worker ran in this file', () => {
+    assert.deepEqual([...jobs.keys()], LANES);
 });

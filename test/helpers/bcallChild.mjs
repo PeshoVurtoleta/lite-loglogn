@@ -4,7 +4,7 @@
 // and PLAN-gatefix.md (gatefix-1226).
 // node --expose-gc --allow-natives-syntax [--no-sparkplug, interp only] test/helpers/bcallChild.mjs
 //     <head|frozen|slip> <Class> <interp|spark|maglev> [ctl=mistier|deadbox|smipol|mapsplit|noend]
-// slip = LogLogN.js with all 25 bound guards `!(x < this._lo)` instead of `!(x <= this._lo)`: the must-fail build of the LO lines.
+// slip = LogLogN.js with all 26 key guards `!(x < this._lo)` instead of `!(x <= this._lo)`: the must-fail build of the LO lines.
 // The parent passes the flags; the child sets none.
 // Polluters (same class, built FIRST, held to the end): U 4294967296 and U 2 ** Number('12') (a run-time HeapNumber).
 // Targets: t = U 1048576, keys {5, 9, 1000, 70000}; tp = U 1048560, key {1048559} (add at _lo needs its key present, and in t
@@ -32,11 +32,11 @@ const MISTIER = ctlArg === 'ctl=mistier', DEADBOX = ctlArg === 'ctl=deadbox', SM
 // mistier needs a tier it can miss; mapsplit must land before any method is pinned, and interp / spark pin first
 if ((MISTIER || MAPSPLIT) && tier !== 'maglev') throw new Error(ctlArg + ' runs at maglev only');
 
-// the slip build: every guard rewritten in memory; it throws unless the guard text is there exactly 25 times
+// the slip build: every guard rewritten in memory; it throws unless the guard text is there exactly 26 times
 async function loadSlip() {
-    const parts = readFileSync(new URL('../../LogLogN.js', import.meta.url), 'utf8').split('(!(x <= this._lo) && x >= this._u)');
-    if (parts.length !== 26) throw new Error('slip: ' + (parts.length - 1) + ' guards, want 25');
-    return import('data:text/javascript;base64,' + Buffer.from(parts.join('(!(x < this._lo) && x >= this._u)')).toString('base64'));
+    const parts = readFileSync(new URL('../../LogLogN.js', import.meta.url), 'utf8').split('(!(x <= this._lo) && !(x < this._u))');
+    if (parts.length !== 27) throw new Error('slip: ' + (parts.length - 1) + ' guards, want 26');
+    return import('data:text/javascript;base64,' + Buffer.from(parts.join('(!(x < this._lo) && !(x < this._u))')).toString('base64'));
 }
 // loadFixture throws on a sha mismatch
 const M = build === 'frozen' ? await loadFixture() : build === 'slip' ? await loadSlip() : await import('../../LogLogN.js');

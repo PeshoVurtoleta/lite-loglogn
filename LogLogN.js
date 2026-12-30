@@ -166,13 +166,13 @@ export class StratifiedBitset {
 
     /** @param {number} x @returns {boolean} */
     has(x) {
-        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && x >= this._u)) return false;
+        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && !(x < this._u))) return false;
         return (this._bits[x >>> 5] & (1 << (x & 31))) !== 0;
     }
 
     /** @param {number} x @returns {this} throws RangeError on a bad key (no state touched) */
     add(x) {
-        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && x >= this._u)) throwKey(x, this._u);
+        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && !(x < this._u))) throwKey(x, this._u);
         const b = this._bits;
         const o = this._off;
         const t = this._top;
@@ -197,7 +197,7 @@ export class StratifiedBitset {
 
     /** @param {number} x @returns {boolean} true if x was present */
     delete(x) {
-        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && x >= this._u)) return false;
+        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && !(x < this._u))) return false;
         const b = this._bits;
         const o = this._off;
         const t = this._top;
@@ -222,9 +222,9 @@ export class StratifiedBitset {
 
     /** Smallest key > x, or undefined. @param {number} x @returns {number|undefined} */
     successor(x) {
-        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && x >= this._u)) return undefined;
+        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && !(x < this._u))) return undefined;
         let i = x + 1;
-        if (!(x < this._lo) && i >= this._u) return undefined;
+        if (!(x < this._lo) && !(i < this._u)) return undefined;
         const b = this._bits;
         const o = this._off;
         let p = i >>> 5;
@@ -254,7 +254,7 @@ export class StratifiedBitset {
 
     /** Largest key < x, or undefined. @param {number} x @returns {number|undefined} */
     predecessor(x) {
-        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && x >= this._u)) return undefined;
+        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && !(x < this._u))) return undefined;
         if (x === 0) return undefined;
         const b = this._bits;
         const o = this._off;
@@ -415,9 +415,9 @@ function throwFull(c) {
  * successor / predecessor are STRICT (> x / < x). -0 aliases key 0. A bad key
  * touches nothing: has / delete -> false, successor / predecessor -> undefined,
  * add -> RangeError. add of a NEW key at size === capacity -> RangeError, nothing
- * written. A cuckoo stall reseeds that level in place from the leaf thread (0 B);
- * if 32 tries fail the add is rolled back (logical restore) and throws
- * RangeError; if even the rollback cannot re-place a level, the instance is
+ * written. A cuckoo stall reseeds that level in place from the leaf thread (0 B in
+ * optimized code; unoptimized code may box); if 32 tries fail the add is rolled back
+ * (logical restore) and throws RangeError; if even the rollback cannot re-place a level, the instance is
  * POISONED (`_q = null`, loud Error) and only clear() revives it. Poisoned, every
  * hot method throws TypeError on a VALID key (min / max always); a bad key is
  * rejected before `_q` is read, so it still gives false / undefined / RangeError.
@@ -588,14 +588,14 @@ export class XFastTrie {
 
     /** @param {number} x @returns {boolean} */
     has(x) {
-        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && x >= this._u)) return false;
+        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && !(x < this._u))) return false;
         this._q[0] = x;
         return this._slot(this._w) >= 0;
     }
 
     /** @param {number} x @returns {this} throws RangeError on a bad key or when full (no state touched) */
     add(x) {
-        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && x >= this._u)) throwKey(x, this._u);
+        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && !(x < this._u))) throwKey(x, this._u);
         const q = this._q;
         q[0] = x;
         const w = this._w;
@@ -633,7 +633,7 @@ export class XFastTrie {
 
     /** @param {number} x @returns {boolean} true if x was present */
     delete(x) {
-        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && x >= this._u)) return false;
+        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && !(x < this._u))) return false;
         const q = this._q;
         q[0] = x;
         const w = this._w;
@@ -671,7 +671,7 @@ export class XFastTrie {
 
     /** Smallest key > x, or undefined. @param {number} x @returns {number|undefined} */
     successor(x) {
-        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && x >= this._u)) return undefined;
+        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && !(x < this._u))) return undefined;
         this._q[0] = x;
         const s = this._slot(this._w);
         const sl = s >= 0 ? this._next[this._tmin[s]] : this._near();
@@ -680,7 +680,7 @@ export class XFastTrie {
 
     /** Largest key < x, or undefined. @param {number} x @returns {number|undefined} */
     predecessor(x) {
-        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && x >= this._u)) return undefined;
+        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && !(x < this._u))) return undefined;
         this._q[0] = x;
         const s = this._slot(this._w);
         const pl = this._prev[s >= 0 ? this._tmin[s] : this._near()];
@@ -1148,7 +1148,7 @@ export class YFastTrie {
 
     /** @param {number} x @returns {boolean} */
     has(x) {
-        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && x >= this._u)) return false;
+        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && !(x < this._u))) return false;
         this._x._q[0] = x;
         const f = this._loc();
         const s = this._bn[f];
@@ -1159,7 +1159,7 @@ export class YFastTrie {
 
     /** @param {number} x @returns {this} throws RangeError on a bad key or when full (no state touched) */
     add(x) {
-        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && x >= this._u)) throwKey(x, this._u);
+        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && !(x < this._u))) throwKey(x, this._u);
         this._x._q[0] = x;
         let f = this._loc();
         const bn = this._bn;
@@ -1188,7 +1188,7 @@ export class YFastTrie {
 
     /** @param {number} x @returns {boolean} true if x was present */
     delete(x) {
-        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && x >= this._u)) return false;
+        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && !(x < this._u))) return false;
         this._x._q[0] = x;
         const f = this._loc();
         const bn = this._bn;
@@ -1209,7 +1209,7 @@ export class YFastTrie {
 
     /** Smallest key > x, or undefined. @param {number} x @returns {number|undefined} */
     successor(x) {
-        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && x >= this._u)) return undefined;
+        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && !(x < this._u))) return undefined;
         this._x._q[0] = x;
         const f = this._loc();
         const s = this._bn[f];
@@ -1225,7 +1225,7 @@ export class YFastTrie {
 
     /** Largest key < x, or undefined. @param {number} x @returns {number|undefined} */
     predecessor(x) {
-        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && x >= this._u)) return undefined;
+        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && !(x < this._u))) return undefined;
         this._x._q[0] = x;
         const f = this._loc();
         const k = this._k;
@@ -1522,7 +1522,7 @@ export class vEBTree {
 
     /** @param {number} x @returns {boolean} */
     has(x) {
-        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && x >= this._u)) return false;
+        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && !(x < this._u))) return false;
         const t = this._t;
         const g = this._g;
         let b = 0;
@@ -1542,7 +1542,7 @@ export class vEBTree {
 
     /** @param {number} x @returns {this} throws RangeError on a bad key (no state touched) */
     add(x) {
-        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && x >= this._u)) throwKey(x, this._u);
+        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && !(x < this._u))) throwKey(x, this._u);
         const t = this._t;
         const g = this._g;
         let b = 0;
@@ -1597,7 +1597,7 @@ export class vEBTree {
 
     /** @param {number} x @returns {boolean} true if x was present */
     delete(x) {
-        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && x >= this._u)) return false;
+        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && !(x < this._u))) return false;
         const t = this._t;
         const g = this._g;
         const q = this._p;
@@ -1737,7 +1737,7 @@ export class vEBTree {
 
     /** Smallest key > x, or undefined. @param {number} x @returns {number|undefined} */
     successor(x) {
-        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && x >= this._u)) return undefined;
+        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && !(x < this._u))) return undefined;
         if (this._size === 0) return undefined;
         const t = this._t;
         const g = this._g;
@@ -1839,7 +1839,7 @@ export class vEBTree {
 
     /** Largest key < x, or undefined. @param {number} x @returns {number|undefined} */
     predecessor(x) {
-        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && x >= this._u)) return undefined;
+        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && !(x < this._u))) return undefined;
         if (this._size === 0) return undefined;
         const t = this._t;
         const g = this._g;
@@ -2187,7 +2187,7 @@ export class RoaringSet {
         // offset LUT, LUT_S Uint16 per large slot (the _conv spare included); valid only while the slot holds an
         // array container (built at every entry into kind 2, kept by add / delete in place, dead after an exit)
         this._lLut = new Uint16Array(totalLarge * LUT_S);
-        // signed alias of the slabs (no bytes of its own), read by runOptimize() only: on a 32-bit-Smi engine an
+        // signed alias of the slabs (no buffer bytes), read by runOptimize() only: on a 32-bit-Smi engine an
         // Int32Array load of a word with bit 31 set is a Smi, a Uint32Array load is not
         this._lI32 = new Int32Array(slabBuf);
     }
@@ -2612,7 +2612,7 @@ export class RoaringSet {
     }
 
     has(x) {
-        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && x >= this._u)) return false;
+        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && !(x < this._u))) return false;
         const c = x >>> 16;
         const m = this._mi(c);
         const k = this._kind[m];
@@ -2647,7 +2647,7 @@ export class RoaringSet {
     }
 
     add(x) {
-        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && x >= this._u)) throwKey(x, this._u);
+        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && !(x < this._u))) throwKey(x, this._u);
         const c = x >>> 16;
         const m = this._mi(c);
         const lo = x & 0xFFFF;
@@ -2718,7 +2718,7 @@ export class RoaringSet {
     }
 
     delete(x) {
-        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && x >= this._u)) return false;
+        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && !(x < this._u))) return false;
         const c = x >>> 16;
         const m = this._mi(c);
         const k = this._kind[m];
@@ -2790,8 +2790,8 @@ export class RoaringSet {
     }
 
     successor(x) {
-        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && x >= this._u)) return undefined;
-        if (this._size === 0 || (!(x < this._lo) && x + 1 >= this._u)) return undefined;
+        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && !(x < this._u))) return undefined;
+        if (this._size === 0 || (!(x < this._lo) && !(x + 1 < this._u))) return undefined;
         const q = x + 1;
         let c = q >>> 16;
         const m = this._mi(c);
@@ -2831,7 +2831,7 @@ export class RoaringSet {
     }
 
     predecessor(x) {
-        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && x >= this._u)) return undefined;
+        if (typeof x !== 'number' || (x >>> 0) !== x || (!(x <= this._lo) && !(x < this._u))) return undefined;
         if (this._size === 0 || x === 0) return undefined;
         const q = x - 1;
         let c = q >>> 16;
@@ -3512,8 +3512,8 @@ export class RoaringSet {
      * [0, universe]; rank(universe) === size; -0 acts as 0. A bad x (not a number, not an integer, out of range)
      * returns undefined. Never throws, never writes. Cost: for the chunks below x, one read per live chunk (two when
      * paged) plus one per 32 chunks (at most 2,048); inside x's own chunk at most about 17 reads (array) or 2,075
-     * (bitmap, runs). In optimized code allocates nothing for counts < 2^30; a count >= 2^31 on Node (>= 2^30
-     * pointer-compressed) may box.
+     * (bitmap, runs). In optimized code allocates nothing for arguments and counts < 2^30; a count >= 2^31 on Node
+     * (>= 2^30 pointer-compressed) may box.
      * @param {number} x
      * @returns {number|undefined}
      */

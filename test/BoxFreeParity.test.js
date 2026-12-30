@@ -268,117 +268,173 @@ test('grep control: planted forms are caught, comment/loadFixture use are not, a
     } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-// ---- gate (d) (PLAN-kn1 task 6 + A3): with `_lo` missing or NaN the 25 key guards still reject a key >= _u, and the two
-// successor bound checks (StratifiedBitset, RoaringSet) still stop at _u - 1 (fail closed) ----
-// Key 1000 is physically PRESENT and _u is lowered to it, so an open check answers from the structure, in every method.
-// In those two classes the bound check also closes successor(1000) behind an open key guard (x >= _u implies x + 1 >= _u):
-// alone, that guard's old form is an equivalent mutant, so its controls reopen the class's bound check with it.
-const GUARD_NEW = '(!(x <= this._lo) && x >= this._u)';
-const GUARD_OLD = '(x > this._lo && x >= this._u)';
-const BOUND_NEW = '!(x < this._lo)';
-const BOUND_OLD = 'x >= this._lo';
+// ---- gate (d) (PLAN-kn1 task 6 + A3, PLAN-bf84 task 5): every key guard and both successor bound checks
+// (StratifiedBitset, RoaringSet) fail closed with EITHER field they compare against missing or NaN: a key >= _u is
+// refused and the bound check still stops at _u - 1. Two halves, each closed on its own: `!(x <= this._lo)` and
+// `!(x < this._u)`.
+// `_lo` cells: key 1000 is physically PRESENT and _u is lowered to it, so an open check answers from the structure,
+// in every method. `_u` cells: the key guard never loads _u for a key <= _lo, so _lo is set to 999 (key 1000 stays
+// present) and then _u is broken.
+// In the two bound classes the bound check also closes successor(1000) behind an open key guard (x >= _u implies
+// x + 1 >= _u; with _u broken, `!(x + 1 < this._u)` is true for every x): alone, that guard's old form is an
+// equivalent mutant, so its controls reopen the class's bound check with it.
+// rank() carries the same guard text (the 26th and last hit). Its contract differs (rank(_u) === size), no control
+// reopens it, and its place is asserted.
+const guardForm = (oldLo, oldU) => '(' + (oldLo ? 'x > this._lo' : '!(x <= this._lo)') + ' && ' + (oldU ? 'x >= this._u' : '!(x < this._u)') + ')';
+const boundForm = (v, oldLo, oldU) => (oldLo ? 'x >= this._lo' : '!(x < this._lo)') + ' && ' + (oldU ? v + ' >= this._u' : '!(' + v + ' < this._u)');
+const GUARD_NEW = guardForm(false, false);
 const GUARDS = 25;
 const BOUND_CLASSES = ['StratifiedBitset', 'RoaringSet']; // the bound check order in the text
+const BOUND_VARS = ['i', 'x + 1'];                        // the value each one compares, same order
 const LO_METHODS = ['has', 'add', 'delete', 'successor', 'predecessor']; // the guard order inside every class
-const LO_BREAKS = [['deleted', (t) => { delete t._lo; }], ['NaN', (t) => { t._lo = NaN; }]];
+const HALVES = ['_lo', '_u'];
+const BREAKS = [['deleted', (t, f) => { delete t[f]; }], ['NaN', (t, f) => { t[f] = NaN; }]];
 const LO_CLOSED = { has: 'false size 3', add: 'RangeError size 3', delete: 'false size 3', successor: 'undefined size 3', predecessor: 'undefined size 3' };
 const LO_OPEN = { has: 'true size 3', add: 'THIS size 3', delete: 'true size 2', successor: '1001 size 3', predecessor: '5 size 3' };
-const LO_ROWS = []; // x 2 breaks = 50 key guard cells (key 1000) + 4 bound check cells (successor(999))
-for (const cls of CLASSES) for (const m of LO_METHODS) LO_ROWS.push({ cls, m, key: 1000, open: LO_OPEN[m] });
-for (const cls of BOUND_CLASSES) LO_ROWS.push({ cls, m: 'successor', key: 999, open: '1000 size 3' });
-function loMake(C, cls, brk) {
+const ROWS_D = []; // per half: 25 key rows (key 1000) + 2 bound rows (successor(999)); x 2 breaks = 108 cells
+for (const half of HALVES) {
+    for (const cls of CLASSES) for (const m of LO_METHODS) ROWS_D.push({ half, cls, m, key: 1000, open: LO_OPEN[m] });
+    for (const cls of BOUND_CLASSES) ROWS_D.push({ half, cls, m: 'successor', key: 999, open: '1000 size 3' });
+}
+function loMake(C, cls, half, brk) {
     const t = make(C, cls, 1024);
     t.add(5); t.add(1000); t.add(1001);
     t._u = 1000;
-    brk(t);
+    if (half === '_u') t._lo = 999;
+    brk(t, half);
     return t;
 }
 function loCell(C, r, brk) {
-    const t = loMake(C, r.cls, brk);
+    const t = loMake(C, r.cls, r.half, brk);
     let got;
     try { const v = t[r.m](r.key); got = v === t ? 'THIS' : String(v); } catch (e) { got = e instanceof RangeError ? 'RangeError' : 'threw ' + String(e); }
     return got + ' size ' + t.size;
 }
-const loName = (r, b, got) => r.cls + ' ' + r.m + '(' + r.key + ') _lo ' + b + ': ' + got;
+const loName = (r, b, got) => r.cls + ' ' + r.m + '(' + r.key + ') ' + r.half + ' ' + b + ': ' + got;
 function loRed(B) {
     const red = [];
     let cells = 0;
-    for (const r of LO_ROWS) for (const [b, brk] of LO_BREAKS) {
+    for (const r of ROWS_D) for (const [b, brk] of BREAKS) {
         cells++;
         const got = loCell(B[r.cls], r, brk);
         if (got !== LO_CLOSED[r.m]) red.push(loName(r, b, got));
     }
     return { cells, red };
 }
-/** The red lines of the rows `pick(r)` names, each with its typed open reading, in LO_ROWS order. */
-const loOpen = (pick) => LO_ROWS.filter(pick).flatMap((r) => LO_BREAKS.map(([b]) => loName(r, b, r.open)));
+/** The red lines of the rows `pick(r)` names, each with its typed open reading, in ROWS_D order. */
+const loOpen = (pick) => ROWS_D.filter(pick).flatMap((r) => BREAKS.map(([b]) => loName(r, b, r.open)));
 const isBound = (r) => r.key === 999;
 const isShadowed = (r) => r.key === 1000 && r.m === 'successor' && BOUND_CLASSES.includes(r.cls);
-const loCensus = (text) => [GUARD_NEW, 'x > this._lo', BOUND_NEW, BOUND_OLD].map((s) => countOf(text, s));
+// [closed guards, closed `i` bound, closed `x + 1` bound, old _u guards, old _u `i` bound, old _u `x + 1` bound,
+//  old _lo guards, old _lo bounds]
+const loCensus = (text) => [GUARD_NEW, '!(i < this._u)', '!(x + 1 < this._u)', 'x >= this._u', 'i >= this._u', 'x + 1 >= this._u',
+    'x > this._lo', 'x >= this._lo'].map((s) => countOf(text, s));
+const CENSUS_LIVE = [GUARDS + 1, 1, 1, 0, 0, 0, 0, 0];
 const putBack = (text, from, to, pick) => text.split(from).reduce((a, part, i) => a + (pick(i - 1) ? to : from) + part);
-/** The live text with guards `g(i)` and bound checks `b(i)` put back to the old form; i = the place in the text. */
-const reopen = (g, b) => putBack(putBack(liveText, GUARD_NEW, GUARD_OLD, g), BOUND_NEW, BOUND_OLD, b);
+/**
+ * The live text with key guards `g(i)` (i = 0..24, the place in the text; never rank's) and bound checks `b(j)`
+ * (j = the place in BOUND_CLASSES) put back to an old form; [oldLo, oldU] says which half or halves.
+ */
+function reopen(g, b, oldLo = true, oldU = true) {
+    let text = putBack(liveText, GUARD_NEW, guardForm(oldLo, oldU), (i) => i < GUARDS && g(i));
+    BOUND_VARS.forEach((v, j) => {
+        if (b(j)) text = text.replace(boundForm(v, false, false), () => boundForm(v, oldLo, oldU));
+    });
+    return text;
+}
 const ALL = () => true, NONE = () => false;
 const loadText = (text) => import('data:text/javascript;base64,' + Buffer.from(text).toString('base64'));
 
-test('gate (d): _lo deleted or NaN -- 50 key guard cells + 4 successor bound cells fail closed, every key present', () => {
+test('gate (d): _lo or _u deleted or NaN -- 100 key guard cells + 8 successor bound cells fail closed, every key present', () => {
     const { cells, red } = loRed(LIVE);
-    assert.equal(cells, 54, 'coverage floor');
+    assert.equal(cells, 108, 'coverage floor');
     assert.deepEqual(red, []);
 });
 
-test('gate (d) positive row: _lo deleted or NaN, a key < _u is still answered', () => {
-    for (const cls of CLASSES) for (const [b, brk] of LO_BREAKS) {
-        const t = loMake(LIVE[cls], cls, brk);
-        assert.equal(t.has(5), true, cls + ' has(5), _lo ' + b);
-        assert.equal(t.predecessor(999), 5, cls + ' predecessor(999), _lo ' + b);
+test('gate (d) positive row: _lo or _u deleted or NaN, a key < _u is still answered', () => {
+    for (const cls of CLASSES) for (const half of HALVES) for (const [b, brk] of BREAKS) {
+        const t = loMake(LIVE[cls], cls, half, brk);
+        assert.equal(t.has(5), true, cls + ' has(5), ' + half + ' ' + b);
+        assert.equal(t.predecessor(999), 5, cls + ' predecessor(999), ' + half + ' ' + b);
     }
 });
 
-test('gate (d) census: 25 guards `!(x <= this._lo)`, 2 bound checks `!(x < this._lo)`, no old form left', () => {
-    assert.deepEqual(loCensus(liveText), [GUARDS, 0, 2, 0]);
-    assert.deepEqual(loCensus(reopen((i) => i === 0, NONE)), [GUARDS - 1, 1, 2, 0], 'control: one old guard is counted');
-    assert.deepEqual(loCensus(reopen(NONE, (i) => i === 0)), [GUARDS, 0, 1, 1], 'control: one old bound check is counted');
+test('gate (d) census: 26 closed guards (25 key + rank), 1 + 1 closed bound checks, no old half left', () => {
+    assert.deepEqual(loCensus(liveText), CENSUS_LIVE);
+    for (const [j, v] of BOUND_VARS.entries()) assert.equal(countOf(liveText, boundForm(v, false, false)), 1, 'bound check ' + BOUND_CLASSES[j]);
+    assert.deepEqual(loCensus(reopen((i) => i === 0, NONE)), [GUARDS, 1, 1, 1, 0, 0, 1, 0], 'control: one old guard is counted');
+    assert.deepEqual(loCensus(reopen(NONE, (j) => j === 0)), [GUARDS + 1, 0, 1, 0, 1, 0, 0, 1], 'control: one old bound check is counted');
 });
 
-test('gate (d) control: guards and bound checks all old -- the 54 cells are red, each with its own open reading', async () => {
+test('gate (d): the 26th closed guard is the one in rank(x), and reopening every key guard leaves it', () => {
+    let at = -1;
+    for (let i = 0; i <= GUARDS; i++) at = liveText.indexOf(GUARD_NEW, at + 1);
+    assert.ok(at > 0, 'no 26th hit');
+    assert.equal(liveText.indexOf(GUARD_NEW, at + 1), -1, 'a 27th hit');
+    const head = liveText.lastIndexOf('\n    rank(x) {', at);
+    assert.ok(head > 0 && !liveText.slice(head, at).includes('\n    }\n'), 'hit 26 is not inside rank(x) {');
     const text = reopen(ALL, ALL);
-    assert.deepEqual(loCensus(text), [0, GUARDS, 0, 2]);
+    assert.equal(countOf(text, GUARD_NEW), 1);
+    assert.ok(text.indexOf(GUARD_NEW) > text.lastIndexOf('\n    rank(x) {'), 'the surviving closed guard is rank\'s');
+});
+
+test('gate (d) control: guards and bound checks all old -- the 108 cells are red, each with its own open reading', async () => {
+    const text = reopen(ALL, ALL);
+    assert.deepEqual(loCensus(text), [1, 0, 0, GUARDS, 1, 1, GUARDS, 2]);
     const { cells, red } = loRed(await loadText(text));
-    assert.equal(cells, 54);
+    assert.equal(cells, 108);
     assert.deepEqual(red, loOpen(ALL));
 });
 
-test('gate (d) control: 25 old guards, new bound checks -- 46 red: all key cells but successor(1000) of the two bound classes', async () => {
-    const text = reopen(ALL, NONE);
-    assert.deepEqual(loCensus(text), [0, GUARDS, 2, 0]);
+test('gate (d) control: the _u half old everywhere (the code before BF-84) -- exactly the 54 _u cells are red', async () => {
+    const text = reopen(ALL, ALL, false, true);
+    assert.deepEqual(loCensus(text), [1, 0, 0, GUARDS, 1, 1, 0, 0]);
     const { red } = loRed(await loadText(text));
-    assert.equal(red.length, 46);
+    assert.equal(red.length, 54);
+    assert.deepEqual(red, loOpen((r) => r.half === '_u'));
+});
+
+test('gate (d) control: the _lo half old everywhere -- exactly the 54 _lo cells are red', async () => {
+    const text = reopen(ALL, ALL, true, false);
+    assert.deepEqual(loCensus(text), [1, 1, 1, 0, 0, 0, GUARDS, 2]);
+    const { red } = loRed(await loadText(text));
+    assert.equal(red.length, 54);
+    assert.deepEqual(red, loOpen((r) => r.half === '_lo'));
+});
+
+test('gate (d) control: 25 old guards, new bound checks -- 92 red: all key cells but successor(1000) of the two bound classes', async () => {
+    const text = reopen(ALL, NONE);
+    assert.deepEqual(loCensus(text), [1, 1, 1, GUARDS, 0, 0, GUARDS, 0]);
+    const { red } = loRed(await loadText(text));
+    assert.equal(red.length, 92);
     assert.deepEqual(red, loOpen((r) => !isBound(r) && !isShadowed(r)));
 });
 
-test('gate (d) control: the two old bound checks, new guards -- exactly the 4 successor(999) cells are red', async () => {
+test('gate (d) control: the two old bound checks, new guards -- exactly the 8 successor(999) cells are red', async () => {
     const text = reopen(NONE, ALL);
-    assert.deepEqual(loCensus(text), [GUARDS, 0, 0, 2]);
+    assert.deepEqual(loCensus(text), [GUARDS + 1, 0, 0, 0, 1, 1, 0, 2]);
     const { red } = loRed(await loadText(text));
-    assert.deepEqual(red, ['StratifiedBitset successor(999) _lo deleted: 1000 size 3', 'StratifiedBitset successor(999) _lo NaN: 1000 size 3',
-        'RoaringSet successor(999) _lo deleted: 1000 size 3', 'RoaringSet successor(999) _lo NaN: 1000 size 3']);
+    const want = [];
+    for (const half of HALVES) for (const cls of BOUND_CLASSES) for (const b of ['deleted', 'NaN']) want.push(cls + ' successor(999) ' + half + ' ' + b + ': 1000 size 3');
+    assert.deepEqual(red, want);
 });
 
-test('gate (d) control: each single old guard reddens the 2 cells of its own (class, method), 25 distinct pairs', async () => {
+test('gate (d) control: each single old guard reddens the 4 cells of its own (class, method), 25 distinct pairs', async () => {
     const pairs = new Set();
     for (let i = 0; i < GUARDS; i++) {
         const cls = CLASSES[Math.floor(i / LO_METHODS.length)], m = LO_METHODS[i % LO_METHODS.length];
         const own = (r) => r.cls === cls && r.m === m;
         const text = reopen((j) => j === i, NONE);
-        assert.deepEqual(loCensus(text), [GUARDS - 1, 1, 2, 0]);
+        assert.deepEqual(loCensus(text), [GUARDS, 1, 1, 1, 0, 0, 1, 0]);
         const { red } = loRed(await loadText(text));
         assert.deepEqual(red, loOpen((r) => own(r) && !isBound(r) && !isShadowed(r)), 'guard ' + i);
         if (m === 'successor' && BOUND_CLASSES.includes(cls)) {
-            // shadowed: with its own bound check old as well, its 2 key cells and the 2 bound cells are red
+            assert.equal(red.length, 0, 'guard ' + i + ' is shadowed by its bound check');
+            // with its own bound check old as well, its 4 key cells and the 4 bound cells are red
             const both = loRed(await loadText(reopen((j) => j === i, (j) => j === BOUND_CLASSES.indexOf(cls))));
+            assert.equal(both.red.length, 8, 'guard ' + i + ' + bound check');
             assert.deepEqual(both.red, loOpen(own), 'guard ' + i + ' + bound check');
-        } else assert.equal(red.length, 2, 'guard ' + i);
+        } else assert.equal(red.length, 4, 'guard ' + i);
         pairs.add(cls + ' ' + m);
         dropAll();
     }

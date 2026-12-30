@@ -318,7 +318,7 @@ for (const build of BUILDS) {
 
 // ---------------------------------------------------------------- 5 slip controls
 
-// LogLogN.js with every bound guard `!(x < this._lo)` (bcallChild.mjs): only the LO lines may see it.
+// LogLogN.js with all 26 key guards `!(x < this._lo)`, the `_u` half as it ships (bcallChild.mjs): only the LO lines may see it.
 for (const cls of CLASSES) {
     test('control slip ' + cls + ' interp', () => {
         const run = natives(['slip', cls, 'interp'], 'interp');

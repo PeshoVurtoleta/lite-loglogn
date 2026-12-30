@@ -1,6 +1,6 @@
 /**
  * @zakkster/lite-loglogn -- RoaringSet rank / select oracle worker (0.8.0 unit 1, PLAN-roaring-rank-select
- * A-1..A-6). Not a test file: the npm glob `test/*.test.js` never matches it. Inert when merely imported
+ * A-1..A-6, A-11 of PLAN-bf84). Not a test file: the npm glob `test/*.test.js` never matches it. Inert when merely imported
  * (LANES and startRankJob are exported for RoaringRank.test.js and the later mutant file); the lanes run only
  * inside a node:worker_threads Worker with workerData.roaringRankJob === true.
  *
@@ -22,7 +22,7 @@
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { Meter } from './_roaring-count-worker.mjs';
 
-export const LANES = ['A-1', 'A-2', 'A-3', 'A-4', 'A-6'];
+export const LANES = ['A-1', 'A-2', 'A-3', 'A-4', 'A-6', 'A-11'];
 
 const WORKER_URL = new URL(import.meta.url);
 
@@ -651,7 +651,117 @@ function laneA6(RS, F) {
     return { shapes: table.length, table };
 }
 
-const RUN = { 'A-1': laneA1, 'A-2': laneA2, 'A-3': laneA3, 'A-4': laneA4, 'A-6': laneA6 };
+// --- A-11: rank / select after a throwing write, a page return and clear() ----------------------------------
+
+const A11_LOS = [0, 7, 8, 65535];
+
+/**
+ * rank at x = c * 65536 + {0, 7, 8, 65535}, c 0..5 (x > U: undefined), select at every k and at size, against the
+ * chunk model. FAIL rows '<id> rank', '<id> select', '<id> size'.
+ */
+function checkA11(s, model, U, F, id, shape) {
+    const sorted = model.sorted();
+    F.expect(id + ' size', shape, 'size', 0, s.size, sorted.length);
+    let checks = 1;
+    for (let c = 0; c <= 5; c++) {
+        for (const lo of A11_LOS) {
+            const x = c * U16 + lo;
+            F.expect(id + ' rank', shape, 'rank', x, s.rank(x), x <= U ? lbRef(sorted, x) : undefined);
+            checks++;
+        }
+    }
+    for (let k = 0; k <= sorted.length; k++) {
+        F.expect(id + ' select', shape, 'select', k, s.select(k), k < sorted.length ? sorted[k] : undefined);
+        checks++;
+    }
+    return checks;
+}
+
+function laneA11(RS, F) {
+    const st = { checks: 0, throws: 0, pageReturns: 0, clears: 0 };
+    const C = U16;
+
+    const setup = (U, args, keys) => {
+        const s = new RS(U, ...args);
+        const model = chunkModel();
+        for (const x of keys) {
+            s.add(x);
+            model.add(x);
+        }
+        return { s, model };
+    };
+    /** fn must throw a RangeError and leave every byte, and every rank / select answer, as before. */
+    const thrown = (s, model, U, shape, what, fn) => {
+        const id = 'A-11 thrown add';
+        const meter = new Meter(s);
+        const h = meter.hash();
+        let err = null;
+        try { fn(); } catch (e) { err = e; }
+        if (err instanceof RangeError) st.throws++;
+        else F.add(id + ' throw', 'shape=' + shape + ' ' + what + ' got ' + (err === null ? 'no throw' : String(err)) + ' want RangeError');
+        if (meter.hash() !== h) F.add(id + ' state', 'shape=' + shape + ' ' + what + ' changed the set');
+        st.checks += checkA11(s, model, U, F, id, shape + ' ' + what);
+    };
+    const scenario = (name, fn) => {
+        try { fn(); } catch (e) { F.add('A-11 threw', 'shape=' + name + ': ' + String(e && e.stack)); }
+    };
+
+    scenario('page pool 1', () => {
+        const keys = [1, 2, C + 3, 3 * C + 65535];
+        const { s, model } = setup(U32, [4, 1, 1, 2], keys);
+        if (s.paged !== true) F.add('A-11 paged', 'shape=page pool 1 got ' + s.paged);
+        st.checks += checkA11(s, model, U32, F, 'A-11 static', 'page pool 1');
+        thrown(s, model, U32, 'page pool 1', 'add(4C)', () => s.add(4 * C));
+        thrown(s, model, U32, 'page pool 1', 'addRange(3C, 8C+1)', () => s.addRange(3 * C, 8 * C + 1));
+        const free = s._pTop;
+        for (const x of keys) {
+            F.expect('A-11 page return delete', 'page pool 1', 'delete', x, s.delete(x), true);
+            model.del(x);
+        }
+        if (free === 0 && s._pTop === 1) st.pageReturns++;
+        else F.add('A-11 page return pool', 'free pages ' + free + ' -> ' + s._pTop + ' want 0 -> 1');
+        s.add(4 * C + 7);
+        model.add(4 * C + 7);
+        st.checks += checkA11(s, model, U32, F, 'A-11 page return', 'page pool 1 after add(4C+7)');
+    });
+
+    scenario('no small pool', () => {
+        const { s, model } = setup(3 * C, [0, 1], [5, 7, C + 9]);
+        thrown(s, model, 3 * C, 'no small pool', 'add(C+10)', () => s.add(C + 10));
+    });
+
+    scenario('one large slot', () => {
+        const keys = seq(200, (i) => i * 3).concat(seq(64, (i) => C + i * 3));
+        const { s, model } = setup(3 * C, [4, 1], keys);
+        thrown(s, model, 3 * C, 'one large slot', 'add(C+1000)', () => s.add(C + 1000));
+    });
+
+    // chunks 0, 1, 4 (small, array, single), clear() twice, then chunks 2, 3, 5
+    const first = [1, 9].concat(seq(100, (i) => C + i * 5), [4 * C + 7]);
+    const second = [2 * C, 2 * C + 8].concat(seq(100, (i) => 3 * C + i * 7 + 1), [5 * C + 65535]);
+    for (const [name, U, args, paged] of [['direct', 6 * C, [4, 2], false], ['paged', U32, [4, 2, 2, 2], true]]) {
+        scenario('clear ' + name, () => {
+            const { s, model } = setup(U, args, first);
+            if (s.paged !== paged) F.add('A-11 paged', 'shape=clear ' + name + ' got ' + s.paged);
+            st.checks += checkA11(s, model, U, F, 'A-11 static', 'clear ' + name);
+            const empty = chunkModel();
+            for (let i = 1; i <= 2; i++) {
+                s.clear();
+                st.clears++;
+                st.checks += checkA11(s, empty, U, F, 'A-11 clear', name + ' after clear ' + i);
+            }
+            const again = chunkModel();
+            for (const x of second) {
+                s.add(x);
+                again.add(x);
+            }
+            st.checks += checkA11(s, again, U, F, 'A-11 refill', name);
+        });
+    }
+    return st;
+}
+
+const RUN = { 'A-1': laneA1, 'A-2': laneA2, 'A-3': laneA3, 'A-4': laneA4, 'A-6': laneA6, 'A-11': laneA11 };
 
 if (!isMainThread && workerData !== null && typeof workerData === 'object' && workerData.roaringRankJob === true) {
     const { src, lanes } = workerData;

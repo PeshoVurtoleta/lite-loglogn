@@ -8,7 +8,7 @@
  * timer and by nothing else: the Worker says 'armed' just before the one select call and never answers. The
  * UNMUTATED text goes through every one of the same paths and must come back clean.
  *
- * Lanes A-1..A-4 are those of _roaring-rank-worker.mjs. Two paths the worker does not have live here (this file
+ * Lanes A-1..A-4, A-6 and A-11 are those of _roaring-rank-worker.mjs. Two paths the worker does not have live here (this file
  * is its own Worker when workerData.rankMutJob is set): `corrupt` (_size / _u / _card overwritten) and `dense` (a
  * bitmap chunk with full bytes, which no worker lane holds, so `& 15` -> `& 7` in the SWAR select survives them).
  *
@@ -212,8 +212,8 @@ if (isMainThread) {
         ['lo - s + 1', 'if (s < lo) n += lo - s;', 'if (s < lo) n += lo - s + 1;', 'A-1', 'A-1 runs-2047 rank'],
         ['rank(U) undefined', 'return x === this._u ? this._size : undefined;', 'return undefined;',
             'A-3', 'A-3 U=65536 empty rank(U)'],
-        ['!(x < this._u) -> false', '(!(x <= this._lo) && !(x < this._u))', '(!(x <= this._lo) && false)',
-            'A-4', 'A-4 U=100003 3 keys rank U+1'],
+        ['!(x < this._u) -> false', '(!(x <= this._lo) && !(x < this._u))) return x === this._u ?',
+            '(!(x <= this._lo) && false)) return x === this._u ?', 'A-4', 'A-4 U=100003 3 keys rank U+1'],
         ['r <= n', 'if (r < n) {', 'if (r <= n) {', 'A-2', 'A-2 direct static select'],
         ['>>> 0 dropped', 'return lo < 0 ? undefined : ((c << 16) | lo) >>> 0;',
             'return lo < 0 ? undefined : ((c << 16) | lo);', 'A-3', 'A-3 U=4294967296 full select'],
@@ -224,6 +224,14 @@ if (isMainThread) {
             'return x === this._u ? this._size : void (this._size++);', 'A-4', 'A-4 U=1 {0} rank NaN state'],
         ['rank x >= _u', '(!(x <= this._lo) && !(x < this._u))) return x === this._u ?',
             '(!(x <= this._lo) && x >= this._u)) return x === this._u ?', 'corrupt', 'C _u=NaN rank'],
+        ['write on a valid rank', 'const pc = c >>> 5;', 'const pc = c >>> 5; this._cMax[0]++;', 'A-6', 'A-5 SINGLE writes'],
+        ['page return keeps the directory entry', 'this._dir[d] = 0;\n        this._pageZero(pg);',
+            'this._pageZero(pg);', 'A-11', 'A-11 page return rank'],
+        ['clear keeps the top pyramid', 'this._top.fill(0);\n        if (this._pSh !== 0) {',
+            'if (this._pSh !== 0) {', 'A-11', 'A-11 clear rank'],
+        ['top bit set before the page is acquired', 'if (this._pSh !== 0) m = this._pageAcquire(c);\n        this._kind[m] = 7;',
+            'this._topSet(c);\n        if (this._pSh !== 0) m = this._pageAcquire(c);\n        this._kind[m] = 7;',
+            'A-11', 'A-11 thrown add rank'],
     ];
     // [id, anchor, replacement, hang path]
     const HANG_ROWS = [
@@ -251,12 +259,12 @@ if (isMainThread) {
         ? startOwnJob(r[3], urlOf(SRC.replace(r[1], () => r[2])), HANG_MS)
         : null));
 
-    test('every anchor occurs exactly once in ../LogLogN.js; 14 row mutants and 3 hang mutants, ids unique', () => {
+    test('every anchor occurs exactly once in ../LogLogN.js; 18 row mutants and 3 hang mutants, ids unique', () => {
         const all = [...ROWS, ...HANG_ROWS];
         assert.deepEqual(all.filter((r) => count(r[1]) !== 1).map((r) => r[0] + ' count ' + count(r[1])), []);
         assert.deepEqual(all.filter((r) => r[1] === r[2]).map((r) => r[0]), []);
         assert.equal(new Set(all.map((r) => r[0])).size, all.length);
-        assert.equal(ROWS.length, 14);
+        assert.equal(ROWS.length, 18);
         assert.equal(HANG_ROWS.length, 3);
     });
 

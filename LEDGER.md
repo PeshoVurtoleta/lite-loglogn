@@ -537,12 +537,18 @@ by file sha8). Sources: audit/2026-12-07/TRIAGE.md, opus-5.5_FINDINGS.md, fable-
 
 ### Scoped audit 2026-12-27
 
-### #82 -- The other half of the same guard is still fail-open, on `_u` *(FOUND 2026-12-27, scoped audit, both auditors; U1, INFO; DEFERRED by ruling R1)*
+### #82 -- The other half of the same guard is still fail-open, on `_u` *(FOUND 2026-12-27, scoped audit, both auditors; U1, INFO; DEFERRED by ruling R1; FIXED 2026-12-30, unreleased, for 0.8.0)*
 - With `_u` missing or NaN, the 25 key guards and 2 bound checks accept keys >= U: `x >= this._u` is false for every x.
   Pre-existing, the same in 0.7.1. Unreachable through the public API. The class of #79.
 - Closed form: `!(x < this._u)`; in the bound checks `!(i < this._u)` / `!(x + 1 < this._u)`. All 25 bytecode sizes stay the
   same with it (Fable 5.2). With only the 25 key guards changed, the exact pins of vEBTree and RoaringSet hold (Opus 5.6).
 - DEFERRED by ruling R1 to the next engine edit. NOT in 0.7.2: 0.7.2 ships the engine code both auditors checked.
+- FIXED 2026-12-30 (unit BF-84, unreleased, for 0.8.0): the 25 key guards and the 2 bound checks have the closed form.
+  Same answers, all bytecode sizes unchanged (V8 14.6; REPORTED). Gate: `test/BoxFreeParity.test.js`, 54 `_u` cells.
+- Lesson: `rank()` of the unreleased rank / select unit already had the closed form. After the edit, the anchor of one
+  mutant in `test/RoaringRankMutants.test.js` was no longer unique (1 hit became 26), and the guard text that the slip
+  control and the text census count is there 26 times, not 25. Before such an edit, a sweep for text that breaks must
+  also grep for anchors on the NEW text.
 - Rule (Law 1): the rule of #79 applies to every operand a guard loads, not only to the one a finding named.
 - Sources: audit/2026-12-27/TRIAGE.md U1 and "Rulings"; opus-5.6_FINDINGS.md (opus-5.6-2); fable-5.2_FINDINGS.md (fable-5.2-1).
 

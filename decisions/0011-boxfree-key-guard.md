@@ -26,7 +26,7 @@ Each constructor keeps an always-Smi copy of the bound, and `_u` stays for the g
     this._lo = universe <= 1073741824 ? (universe - 1) | 0 : 1073741823;
 
 - The 25 key guards (`has`, `add`, `delete`, `successor`, `predecessor` of the five classes) read
-  `!(x <= this._lo) && x >= this._u` (form of 2026-12-27; see the Addendum).
+  `!(x <= this._lo) && !(x < this._u)` (form of 2026-12-30; see the Addenda).
 - The StratifiedBitset and RoaringSet `successor` bound checks, which are not key guards, get
   `!(x < this._lo) &&` in front.
 - The cap is 2^30 - 1 because it is a Smi on every engine. 2^31 - 1 was refused (Q-BF-2): on a
@@ -105,9 +105,9 @@ cost is plausible and not resolved at this n. No other class or method was timed
   of StratifiedBitset and RoaringSet, interpreter and Sparkplug), pinned at exactly 16.00.
 - The judge also requires exit code 0, exactly one well-formed END line (each with a must-fail
   transcript) and a Smi `_lo`.
-- Slip control: a copy of `LogLogN.js` with all 25 guards `!(x < this._lo)` must fail 5 named rows per
-  class in the interpreter. In place of `LogLogN.js` it fails 15 of the 65 tests; the gate before the
-  fix passed it 51 / 51.
+- Slip control: a copy of `LogLogN.js` with all 26 guards `!(x < this._lo)` (25 key guards and `rank`'s)
+  must fail 5 named rows per class in the interpreter. In place of `LogLogN.js` it fails 15 of the 65
+  tests; the gate before the fix passed the 25-guard copy of that time 51 / 51.
 - Revert: with the pre-guard build in place of `LogLogN.js`, 21 of the 65 tests fail, with 244 named
   problems (15 `head` tests, 5 slip controls, 1 control on this build).
 
@@ -157,3 +157,21 @@ This Addendum supersedes the byte pins named below.
 
 The guard form of the Addendum 2026-12-27 is released in 0.7.2. The released file is sha256 c6af4dea...:
 only the VERSION string differs from c465eb08..., and the four region pins above are unchanged.
+
+## Addendum 2026-12-30 -- `_u` half closed
+
+Unreleased, for 0.8.0. History above is unchanged, except the current-form sentences in Decision and in the
+slip control. This Addendum supersedes the byte pins named above.
+
+- The 25 key guards read `!(x <= this._lo) && !(x < this._u)`. The StratifiedBitset and RoaringSet
+  `successor` bound checks read `!(i < this._u)` / `!(x + 1 < this._u)` behind their `_lo` test. Same answers.
+- Why: with `_u` missing or NaN, `x >= this._u` was false for every x, so a key above `_lo` passed the guard
+  (LEDGER #82). Now it is refused. The key guard does not load `_u` for a key <= `_lo`. No public API
+  makes such an instance.
+- All function bytecode sizes are unchanged (V8 14.6; REPORTED, measured 2026-12-30).
+- Gate: `test/BoxFreeParity.test.js` holds 108 broken-field cells, 54 for `_lo` and 54 for `_u`, and the text
+  census. In StratifiedBitset and RoaringSet the census, not a behavior row, still holds the two `successor`
+  key guards.
+- Byte pins: both parity vectors were re-cut to sha256 e324f78b.... Four region pins: StratifiedBitset
+  0f1e29e5... (`parity.json`); the pre-vEB prefix a3788fb0..., XFastTrie 03803cc4... and YFastTrie
+  56fc6f77... (`parity-prefix.json`).

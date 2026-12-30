@@ -97,7 +97,7 @@ const MUTANTS = {
     MY3: ['bn[f] = 0;\n            t.delete(t._key[f]);', 'bn[f] = 0;\n            t.delete(t._key[p]);'],
     MY4: ['const c = (sl + s) >>> 1;', 'const c = ((sl + s) >>> 1) + 1;'],
     MY5: ['if (sl + s - 1 <= k) {', 'if (sl + s - 1 < k) {'],
-    MY7: ['(!(x <= this._lo) && x >= this._u)) throwKey(x, this._u);\n        this._x._q[0] = x;\n        let f = this._loc();', '(!(x <= this._lo) && x >= this._u)) return this;\n        this._x._q[0] = x;\n        let f = this._loc();'],
+    MY7: ['(!(x <= this._lo) && !(x < this._u))) throwKey(x, this._u);\n        this._x._q[0] = x;\n        let f = this._loc();', '(!(x <= this._lo) && !(x < this._u))) return this;\n        this._x._q[0] = x;\n        let f = this._loc();'],
     MY6: ['const c = (sl + s) >>> 1;', 'const c = p === this._hd ? ((sl + s) >>> 1) + 1 : (sl + s) >>> 1;'],
 };
 const MATCHES = {};

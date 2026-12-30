@@ -1910,7 +1910,7 @@ shipped changes, and none of it is a PROPOSAL.
 - **RoaringSet already uses a book-style trick.** `runOptimize` counts runs in a bitmap container as
   `popcnt32(v & ~((v << 1) | (prev >>> 31)))` (LogLogN.js:3160, 4007): the "first bit of every run" formula,
   with a carry so that a run crossing a word boundary counts once. Bitwise.md 15.1 verifies the formula.
-- **Carry-save array popcount: a WEAK lead.** The book's section 5-1 sums 8 or 16 words through carry-save
+- **Carry-save array popcount: a WEAK lead (updated 2026-12-30: section 28).** The book's section 5-1 sums 8 or 16 words through carry-save
   adders and pays one popcount per group. The Go port's `CountOnesArrayGroup8` is a reference.
   - The only bulk counts are the set-op sizes (`_intersectBitmapBitmap`, `_intersectRunBitmap`, about
     LogLogN.js:3755-3805). The code marks them **Cold**.
@@ -2180,7 +2180,7 @@ formulas were only read.
   which is not in this volume. Successor and predecessor already use the page 140 formulas plus `clz32`.
 - **Array-container search: no lead.** The byte-parallel compares (pages 152-153) would hold two 16-bit keys per 32-bit
   word here, and 2 lanes never won robustly (section 16, S1). `_lbArr`: LEDGER #55 (`has`), #59 (add / delete).
-- **The carry-save popcount stays the WEAK lead of section 19.** Nothing in the pages read changes it.
+- **The carry-save popcount stays the WEAK lead of section 19** (updated 2026-12-30: section 28). Nothing in the pages read changes it.
 
 ## 25. Knuth / van Emde Boas letters, 1977 (2026-12-14) -- history for vEBTree, no change
 
@@ -2293,3 +2293,59 @@ TurboFan checked at start and end. Runs: S1 and S2 PRELIMINARY 2026-12-29 23:30Z
 
 - A pyramid whose update is merged into the `_card` writes; the walk from the nearer end (reads only); buildRank() in ns; 256- and 512-bit blocks; uneven bitmaps in
   time (reads were counted on one); Linux, other Node versions.
+
+## 28. Carry-save popcount, second look (2026-12-30) -- LEAD CS1: `rank` counts consecutive words; nothing timed in this package
+
+Source: the maintainer's Learning session measured carry-save counting (Harley-Seal, Hacker's Delight section 5-1) for lite-o1 `BitSet` and lite-fastbit32
+`FastBit1024` on 2026-12-30; the lite-fastbit32 orchestrator then read this package's loops for the same shape. No source file changed, no probe ran on
+RoaringSet, and the lead is not ruled (only the `rank` kill rule of 28.4 is). Code read: LogLogN.js e324f78b (ac82526). Scripts and logs (gitignored, sibling checkout):
+`../LiteFastBit32/.handoff/evidence/carry-save/`. This updates section 19, which was written before `rank` existed and rated the idea WEAK.
+
+### 28.1 What was measured elsewhere (REPORTED; one host, Apple M4 Pro, Node v26.8.2)
+
+- **lite-o1 `BitSet.intersectionSize`** (every word visited, AND + SWAR count; 50% density; 2 runs, median of 15 rounds; host QUIET at the start, load1 2.28;
+  `bitset.mjs`, `bs.txt`). Shipped / carry-save: 0.8 at 8 words (slower), 1.3 to 1.5 at 32, 1.5 to 1.6 at 64, 1.9 at 256 to 2,048, 2.0 at 8,192. The shipped loop
+  takes 1,922 / 1,908 ns at 2,048 words, carry-save 1,029 / 1,028 ns.
+- **lite-fastbit32 `FastBit1024.intersectionSize`** (2 runs, host PRELIMINARY, load1 2.49; `fb/ab.mjs`, `fb/ab.txt`). A walk over the non-empty words, with a
+  `(a & b) === -1` test on the two word summaries in front that sends the call to a carry-save body when all 32 words are non-empty in both: 49.9 / 50.2 -> 26.9 / 27.1 ns there (half the bits set), but 0.4 ns
+  slower at 16 words. Not adopted there (its pre-fixed second limit failed).
+
+### 28.2 Where RoaringSet has the shape (from reading the code)
+
+| site | loop | fit |
+|---|---|---|
+| `_rankIn`, bitmap | words 0 .. (lo >>> 5) - 1, up to 2,047 CONSECUTIVE words, one `popcnt32` call each, empty or not | direct: no condition on the content |
+| `_rangeScanN`, bitmap | words a >>> 5 .. b >>> 5, consecutive, masks on the two edge words only | direct for the middle words |
+| `runOptimize`, bitmap run count | all 2,048 words, consecutive, one `popcnt32` of `v & ~((v << 1) \| (prev >>> 31))` each | direct: fixed length, but each word needs the one before it |
+| `_rangeScanR`, bitmap | the same run-start count over all 2,048 words, with the span OR-ed in | direct, same note |
+| `_intersectBitmapBitmap` | per summary word, a walk over the words non-empty in both | directly only where `(sumA & sumB) === -1`: that group is 32 consecutive words |
+| `_intersectRunBitmap` | summary-driven middle words of a run | directly only where the run covers the whole group and its `sumB` word is -1; runs are often short |
+| `_selBmp` | consecutive, but it must stop inside the word that holds the j-th bit | not direct: needs a count per group, then a scan of the last group |
+
+- Section 19 said carry-save groups need consecutive words. They do not: any 8 words can be added. Feeding only the non-empty words is not measured.
+  Section 19 also called the set-op sizes the only bulk counts; the two run-start counts existed then too.
+- How often a summary word is full in both sets (arithmetic, not a run: independent random bits at density d, `(1 - (1 - d)^32)^64`): 0 to three decimals at
+  6.25% (where add creates a bitmap; deletes can thin one to 2,048 keys, 3.1%, also 0), 0.11 at 10%, 0.47 at 13%, 0.70 at 15%, 0.95 at 20%, 0.99 at 25%. Clustered keys will differ.
+- The test costs one compare per summary word (up to 64 per container pair), not one per call as in FastBit1024. Its cost at 6% is not measured.
+
+### 28.3 What to expect, and what limits it
+
+- `rank`: section 27.2 reads about 760 ns for a scanned bitmap rank (PRELIMINARY). The nearest measured loop counts
+  one `Uint32Array` (`mine.mjs`, "whole ranges"; `run1.txt`, `run2.txt`; 2 runs, median of 13 rounds, random bits, host PRELIMINARY, load1 5.53 / 5.25):
+  plain / carry-save 1.0 to 1.1 at 8 words, 1.4 to 1.5 at 32, 1.8 to 1.9 at 256, 1.7 at 2,048. So about 1.7x to 1.9x on long prefixes is EXPECTED, not
+  measured here. Whether short prefixes need the plain loop is open: at 8 words BitSet lost (0.8) and this loop did not.
+- It keeps no state, so it needs no store in `add` / `delete` and avoids the WALL of section 27. It does not replace a count: a counted bitmap rank reads
+  about 43 ns (27.2). It does not touch the walk over live chunks, which is most of the reads at many chunks (27.1).
+- It combines with starting from the nearer end (27.1), also untimed (27.5). Measure both, alone and together.
+- All these sites are marked Cold, and no caller that ranks bitmaps often is known (27.2).
+- Traps: read the slab through `_lI32`; `| 0` after a `Uint32Array` load is not enough (in unoptimized code the load of a
+  word >= 2^31 boxes first: section 24, LEDGER #83); `popcnt32` as shipped leaves int32 for words with bit 31 set and bit 30
+  clear, which deopts Maglev code on Node 24 (lite-fastbit32 LEDGER A12), so count deopts there too; the test oracle must reach the full-group path often (in the
+  FastBit1024 run about 32 of 1,500 pairs did, expected, not counted).
+
+### 28.4 Kill rules for a probe (fix them before the run)
+
+- `intersectionSize`: the rule of section 19 stands. >= 1.10x at 50% density, no loss beyond the A/A band at 6% density.
+- `rank` (RULED 2026-12-30, maintainer; the rule only, no probe is approved): >= 1.10x at 256, 1,024 and 2,047 words, no loss beyond the A/A band at 0, 1, 8, 16 and 32 words, 0 B/op with a planted-box control, and
+  no changed inlining decision or bytecode in `add` / `delete` / `has`.
+- NOT tested anywhere: x64, other Node versions, B/op and inlining of the carry-save body.

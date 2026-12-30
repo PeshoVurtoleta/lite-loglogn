@@ -1544,4 +1544,22 @@ RESEARCH.md section 24. StratifiedBitset, vEBTree and the array-container search
   The KN1 figures were taken on build sha256 f3f99e7d... (a working-tree build, not on `main`), whose
   `runOptimize` code is identical to that of 1694a39 / c465eb08.
 
+---
+
+## Carry-save popcount: LEAD CS1 (note added 2026-12-30 from the lite-fastbit32 orchestrator; a LEAD, not a plan)
+
+RESEARCH.md section 28. Harley-Seal adds 8 words with carry-save adders and pays one SWAR popcount per group. Measured in sibling probes, NOT in this package.
+
+- **CS1 (engine candidate, cold paths, no API change): `RoaringSet.rank` on a bitmap chunk** (`_rankIn`). It counts up to 2,047 consecutive words one at a
+  time, a loop like the ones that read 1.7x to 2.0x from 256 words up in the sibling probes (REPORTED, one host). The gain here is EXPECTED, not
+  measured. Whether short prefixes need the plain loop is open. No stored counts, so `add` / `delete` do not change (unlike the live counts of
+  RESEARCH 27, a WALL).
+- **Second site: `_intersectBitmapBitmap`,** directly only for a group of 32 words that are non-empty in both containers (`(sumA & sumB) === -1`). With random
+  keys that is about half the groups at 13% density and almost all at 20%; practically none at 6% or below (arithmetic).
+- `_rangeScanN` has the same consecutive loop as `rank`; the run-start counts in `runOptimize` and `_rangeScanR` always visit all 2,048 words. `_selBmp` does
+  not fit directly.
+- First step: an untracked probe with the kill rules of RESEARCH 28.4 (the `rank` rule was ruled 2026-12-30), no source edit. The probe itself is not
+  approved, and CS1 is not in 0.8.0 unless the maintainer rules it.
+- **Reopens with:** the maintainer's word, or a consumer that ranks bitmaps or compares dense sets often.
+
 MIT (c) Zahary Shinikchiev

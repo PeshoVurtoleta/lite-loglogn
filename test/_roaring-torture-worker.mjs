@@ -75,9 +75,9 @@
  * pages mapped, a 12 x [ADD k, DEL k] script over 3 empty dir entries maps and
  * frees the free page on every pair; its GC gate is maxMajor 0 ONLY, gc maxMs is
  * REPORTED on its lane line; a churn job with paged null is a TypeError).
- * G5-B4 (outside the 38, inside C-10's 93): setops 5 per layout (R0 alloc-harness
+ * G5-B4 (outside the 38, inside C-10's 96): setops 6 per layout (R0 alloc-harness
  * :376-401 shapes A / B / C at U 2^32, pools (8, 16), w 8, chunks (i >> 2) * 256 +
- * (i & 3), all 4 pages of PAGED_KNOBS.setops); pair 5 = the same lanes with A
+ * (i & 3), all 4 pages of PAGED_KNOBS.setops); pair 6 = the same lanes with A
  * direct and B / C paged (job.paged = PAGED_KNOBS.pair; paged null = TypeError);
  * range 1 per layout (range.addRange: a 7-op cycle at U 2^32, bounds < 2^30 in
  * `his`, edges empty>single, empty>full, full>empty; DELTA S-9). setops / pair /
@@ -129,8 +129,8 @@
  *   CR-setops.<f> (setops / pair jobs) intersectionSize() stores [tA, tB] in a
  *              module binding (anchor: its header, guard and const tA / tB, which
  *              must sit between intersectionSize and unionSize): <f>.intersectionSize,
- *              <f>.unionSize and <f>.differenceSize (both call it) each read excess
- *              >= NS_MAX_EXCESS;
+ *              <f>.unionSize, <f>.differenceSize and <f>.symmetricDifferenceSize (all
+ *              three call it) each read excess >= NS_MAX_EXCESS;
  *   CR-addRange (range jobs) addRange() stores [lo, hi] in a module binding (anchor:
  *              its header, guard and `if (lo === hi) return this;`, which must sit
  *              between addRange and _rangePre): range.addRange excess >= NS_MAX_EXCESS;
@@ -144,7 +144,7 @@
  * Self-check oracle (setops / pair jobs, cold, every run; nit 2 of the G5-B4a
  * review): the family rebuilt from a RoaringSet subclass whose unionSize()
  * returns + 1: exactly the <f>.unionSize lane's work check FAILS and the other
- * four pass (setopWork's model never reads the engine's answer). A miss puts
+ * five pass (setopWork's model never reads the engine's answer). A miss puts
  * 'selfcheck oracle' in fail[] and prints its selfcheck line; it posts no
  * control (torture's control-name contract is unchanged).
  *
@@ -206,13 +206,16 @@ export const MO_WARM = 25000;
 export const WARM_CALLS = 131072;
 // Per-job kill timer (U-0, G5-B4 task 5 rule): max(120,000, 4.5 x the slowest COMPLETED job wall), rounded up
 // to 10 s. Slowest completed: mixed-pair 90.5 s (B4a timed driver, frozen engine, 2026-11-05, load1 14.7 -> 17.4,
-// shared host) -> 4.5 x 90.5 s = 407.25 s -> 410,000 ms. The 120,000 it replaces killed the live setops / pair jobs
-// at load1 17.9 -> 25.1. See .handoff/evidence/burst-close/README.md. A hang or a stuck job is a FAIL, never a wait.
-export const KILL_MS = 410000;
+// shared host), with 5 lanes in the job. The sixth lane (2026-12-30) took that job from 38.3 s to 50.9 s at low load,
+// x 1.33 -> 120.3 s under the 2026-11-05 load (an estimate, not run) -> 4.5 x 120.3 s = 541.4 s -> 550,000 ms.
+// The first value, 120,000, killed the live setops / pair jobs at load1 17.9 -> 25.1.
+// See .handoff/evidence/burst-close/README.md, bf84/b1-torture.log and xsz/b2-torture.log.
+// A hang or a stuck job is a FAIL, never a wait.
+export const KILL_MS = 550000;
 /** Retention churn cycles per job (each tracks the instance, its dump() and the addRange twin: 3 x RET_CYCLES tracked). */
 export const RET_CYCLES = 4096;
 /** Gated lane count per family (fail closed: a family that builds fewer is an error). */
-export const FAMILY_LANES = Object.freeze({ ops: 28, gap: 3, conv: 6, clear: 1, churn: 1, setops: 5, pair: 5, range: 1 });
+export const FAMILY_LANES = Object.freeze({ ops: 28, gap: 3, conv: 6, clear: 1, churn: 1, setops: 6, pair: 6, range: 1 });
 /**
  * Paged knobs per family (G5-B3 DELTA S-4), each a valid job.paged as-is. Every one is paged under the
  * engine's layout rule (strict): 11 (maxPages + 1) 2^pageBits + 2 dirLen + 4 maxPages + 2 < 11 chunks.
@@ -293,7 +296,8 @@ export function dupSources(fns) {
 
 const OP_ADD = 0, OP_DEL = 1, OP_HAS = 2, OP_SUCC = 3, OP_PRED = 4, OP_MIN = 5, OP_MAX = 6;
 const OP_RUNOPT = 7, OP_ISECTS = 8, OP_ISIZE = 9, OP_USIZE = 10, OP_DSIZE = 11, OP_CLEAR = 12, OP_RANGE = 13;
-const OP_LAST = 13;
+const OP_SDSIZE = 14;
+const OP_LAST = 14;
 
 // A cyclic script (ops[p], keys[p], his[p]) on `set` (and `other` for the set
 // ops of G5-B4; his[p] = addRange's exclusive upper bound, 0 for every other op).
@@ -321,6 +325,7 @@ function makeStep(set, other, ops, keys, his, SINK) {
             case 11: r = set.differenceSize(other); break;
             case 12: set.clear(); break;
             case 13: set.addRange(x, his[p]); break;
+            case 14: r = set.symmetricDifferenceSize(other); break;
         }
         SINK[0] = (SINK[0] + r) | 0;
         const q = p + 1;
@@ -648,7 +653,7 @@ function buildLanes(RoaringSet, job, SINK, BODY, invert = false) {
         // A's kind at CH[i] = shape [i & 3], B's = [i >> 2] (every pair of kinds meets); C = B's keys + 32,768
         // (every A key is < 32,768 low: disjoint from C in every shared chunk, so intersects.miss scans all 16).
         // setops: A, B, C in the job's layout; pair: A direct, B / C paged by the job's knobs (mixed). The three
-        // sets are shared by the family's five read-only lanes. model = the BUILD key lists (the work oracle).
+        // sets are shared by the family's six read-only lanes. model = the BUILD key lists (the work oracle).
         const A_SH = [
             { lo: range(30, (j) => 1000 * j), opt: false },
             { lo: range(300, (j) => 100 * j), opt: false },
@@ -675,6 +680,7 @@ function buildLanes(RoaringSet, job, SINK, BODY, invert = false) {
         lane(f + '.intersectionSize', f, 8, A, script([[OP_ISIZE, 0]]), CH, null, null, Bs, mAB);
         lane(f + '.unionSize', f, 8, A, script([[OP_USIZE, 0]]), CH, null, null, Bs, mAB);
         lane(f + '.differenceSize', f, 8, A, script([[OP_DSIZE, 0]]), CH, null, null, Bs, mAB);
+        lane(f + '.symmetricDifferenceSize', f, 8, A, script([[OP_SDSIZE, 0]]), CH, null, null, Bs, mAB);
     }
 
     if (fam.has('range')) {
@@ -736,7 +742,8 @@ function buildLanes(RoaringSet, job, SINK, BODY, invert = false) {
 const CONV_ARR_EDGES = ['array>smallRuns', 'smallRuns>runs', 'runs>array'];
 // The labelled methods the work check has an oracle for.
 const WORK_OPS = ['has', 'successor', 'predecessor', 'min', 'max', 'add', 'delete',
-    'intersects.hit', 'intersects.miss', 'intersectionSize', 'unionSize', 'differenceSize', 'addRange'];
+    'intersects.hit', 'intersects.miss', 'intersectionSize', 'unionSize', 'differenceSize',
+    'symmetricDifferenceSize', 'addRange'];
 
 /**
  * churn.page's pool check (G5-B3 DELTA S-5), cold, at cycle start: add(kA) maps the one free page; add(kB)
@@ -956,11 +963,12 @@ function makeMeasure(lib) {
         const got = (SINK[0] - before) | 0;
         if (l.step.st[0] !== 0 || l.set.size !== l.size0) return { ok: false, reason: 'step replay did not restore the cycle' };
         const A = new Set(l.model.a), B = new Set(l.model.b);
-        let inter = 0;
-        for (const x of A) if (B.has(x)) inter++;
+        let inter = 0, xr = 0;
+        for (const x of A) if (B.has(x)) inter++; else xr++;
+        for (const x of B) if (!A.has(x)) xr++;
         const w = l.work;
         const one = w === 'intersects.hit' || w === 'intersects.miss' ? (inter > 0 ? 1 : 0) : w === 'intersectionSize' ? inter
-            : w === 'unionSize' ? A.size + B.size - inter : A.size - inter;
+            : w === 'unionSize' ? A.size + B.size - inter : w === 'symmetricDifferenceSize' ? xr : A.size - inter;
         const info = w + ' model ' + one + ' (|A| ' + A.size + ', |B| ' + B.size + ', |A&B| ' + inter + ')';
         if (l.set.size !== A.size || l.other.size !== B.size) {
             return { ok: false, reason: 'set sizes ' + l.set.size + ' / ' + l.other.size + ' != model (' + info + ')' };
@@ -1160,7 +1168,8 @@ const CR_DEL_HEAD = '\n    delete(x) {\n';
 const CR_PAGEMAP_ANCHOR = 'pg = this._pFree[--this._pTop];\n            this._dir[d] = pg;\n';
 const CR_ACQ_HEAD = '\n    _pageAcquire(c) {\n';
 const CR_ACQ_END = '\n    _pagesNeeded(';
-// intersectionSize()'s header, guard and const tA / tB (G5-B4 DELTA task 3); unionSize / differenceSize both call it.
+// intersectionSize()'s header, guard and const tA / tB (G5-B4 DELTA task 3); unionSize / differenceSize /
+// symmetricDifferenceSize call it.
 // Must sit between the intersectionSize and unionSize headers (CR_WITHIN). Inject AFTER.
 const CR_SET_ANCHOR = '    intersectionSize(other) {\n        if (!isRoaringSet(other) || other._u !== this._u) throwROther(other, this._u);\n' +
     '        const tA = this._top;\n        const tB = other._top;\n';
@@ -1438,7 +1447,8 @@ async function runJob(job) {
     }
     if (fam.has('churn')) MUT.push({ name: 'CR-pageMap', fam: 'churn', targets: ['churn.page'], ch: 'retained' });
     for (const f of ['setops', 'pair']) {
-        if (fam.has(f)) MUT.push({ name: 'CR-setops', fam: f, targets: [f + '.intersectionSize', f + '.unionSize', f + '.differenceSize'], ch: 'transient' });
+        if (fam.has(f)) MUT.push({ name: 'CR-setops', fam: f, targets: [f + '.intersectionSize', f + '.unionSize', f + '.differenceSize',
+            f + '.symmetricDifferenceSize'], ch: 'transient' });
     }
     if (fam.has('range')) MUT.push({ name: 'CR-addRange', fam: 'range', targets: ['range.addRange'], ch: 'transient' });
     if (MUT.length > 0) {

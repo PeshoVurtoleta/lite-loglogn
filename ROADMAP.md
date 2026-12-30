@@ -371,7 +371,8 @@ StratifiedBitset (v0.2.0)  <-- headline; brings up witness (both sweeps) + tortu
                  LEDGER #85; RULED the same day, .handoff/PROPOSAL-roaring-r2.md section 6: uncached
                  rank / select first, keys < x, undefined on bad arguments; buildRank() waits for a consumer;
                  0.8.0 = rank / select, symmetricDifferenceSize, forEach;
-                 rank / select are BUILT, unreleased)
+                 rank / select are BUILT, unreleased;
+                 symmetricDifferenceSize is BUILT, unreleased)
                  |
                  v
               Tier 2 (EliasFano, RoaringSet, FusionTree, IntUniverseMap, SegmentedU -- one per session)
@@ -1309,8 +1310,8 @@ which fits this family's bounded-in-U theme (section 2).
   summaries are disjoint high up. Unscheduled; pairs with R2.
 - **Symmetric-difference count + cross-package name Q-XSZ (note added 2026-11-12 from the lite-fastbit32
   orchestrator; a LEAD for R2, not a plan).**
-  - RoaringSet ships `intersects` / `intersectionSize` / `unionSize` / `differenceSize` but not the fourth
-    count, |A xor B| (Java RoaringBitmap `xorCardinality`, CRoaring `roaring_bitmap_xor_cardinality`).
+  - At the time of this note RoaringSet had `intersects` / `intersectionSize` / `unionSize` / `differenceSize`
+    but not the fourth count, |A xor B| (Java RoaringBitmap `xorCardinality`, CRoaring `roaring_bitmap_xor_cardinality`).
     R2 already plans `xor` (row R2 above). The count fits the same cold, materialize-nothing rule. Law for its
     oracle: it equals `unionSize - intersectionSize`; one pass instead of two is its only gain.
   - The StratifiedBitset counting forms (the bullet above) would take the same fourth member.
@@ -1323,6 +1324,7 @@ which fits this family's bounded-in-U theme (section 2).
     The count is `symmetricDifferenceSize` here (RoaringSet R2, plus the StratifiedBitset counting forms), on
     FastBit32 / FastBit64 / FastBit1024, and on lite-o1 BitSet Q3. (Rejected: "xorSize"; "Split by class
     family".) Binding; do not re-ask. The operation keeps the name `xor`.
+    BUILT in RoaringSet, unreleased; the StratifiedBitset counting forms stay open.
 - **S-H1 StratifiedBitset [min, max] headers (candidate, 2026-11-02, RESEARCH.md 15.4).** min / max in 1
   read (from 4 - 7), out-of-range successor / predecessor in 1 read; two compares per add, a bounded
   re-search when the min or max is deleted. The B5 count gate and the RESEARCH.md 14.8 sweep have measured

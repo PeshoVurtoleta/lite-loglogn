@@ -1,10 +1,13 @@
 /**
  * @zakkster/lite-loglogn -- RoaringSet set operations (0.6.0 G3-B2a, PLAN-roaringset-G3 A-1 / A-2, SPEC C-6 /
- * C-10 / C-21). intersects / intersectionSize / unionSize / differenceSize against a JS Set model.
+ * C-10 / C-21). intersects / intersectionSize / unionSize / differenceSize /
+ * symmetricDifferenceSize against a JS Set model.
  *
  * Every expected value comes from the model (a JS Set of the keys added), never from the engine:
  *   intersectionSize = |A n B|, unionSize = |A| + |B| - |A n B|, differenceSize = |A| - |A n B|,
- *   intersects = |A n B| > 0. Hand-computed fixed rows are in the "fixed rows" test.
+ *   intersects = |A n B| > 0, symmetricDifferenceSize = the keys of one model absent from the other, counted key by
+ *   key (never from sizes). Hand-computed fixed rows are in the "fixed rows" test and in xorRows(), which two of the three
+ *   symmetricDifferenceSize mutants run too; the whole-universe test holds typed literals at 2^32.
  *
  * A-1: 600 seeded pairs; layouts direct, paged pb8 / maxPages 4, pb3 / 64, pb14 / 2 (REAL build at 2^32, the only
  *   universe where C-5 builds them), pb15 and small-U paged (FORCED build, paged x paged only), direct x paged and
@@ -34,7 +37,8 @@ import { forcePagedSource, expectPaged } from './helpers/roaringPagedFuzz.mjs';
 // paged sets cannot be built by the real engine (C-5), so they exist only in this class; a forced set is only ever
 // paired with another forced set (the ops check `instanceof` of their own class).
 const dataUrl = (text) => 'data:text/javascript;base64,' + Buffer.from(text, 'utf8').toString('base64');
-const FORCED = (await import(dataUrl(forcePagedSource(readFileSync(new URL('../LogLogN.js', import.meta.url), 'utf8'))))).RoaringSet;
+const SRC = readFileSync(new URL('../LogLogN.js', import.meta.url), 'utf8');
+const FORCED = (await import(dataUrl(forcePagedSource(SRC)))).RoaringSet;
 
 const BASE_SEED = parseSeed(process.env.LOGLOGN_SEED, 0);
 const PAIRS = 600;
@@ -127,7 +131,38 @@ function modelInter(ma, mb) {
     return n;
 }
 
-function expectOps(a, ma, b, mb, inter, chk) {
+function modelXor(ma, mb) {                       // counted key by key, never from sizes
+    let n = 0;
+    for (const k of ma.s) if (!mb.s.has(k)) n++;
+    for (const k of mb.s) if (!ma.s.has(k)) n++;
+    return n;
+}
+
+// |A xor B| by hand, both argument orders. Returns FAIL strings, so the mutants run the same rows.
+function xorRows(RS) {
+    const fails = [], U = 1 << 20, C = 65536;
+    const mk = (u, keys, lay = []) => { const s = new RS(u, 16, 16, ...lay); for (const k of keys) s.add(k); return s; };
+    const row = (name, a, b, want) => {
+        for (const [p, q, o] of [[a, b, ''], [b, a, ' swapped']]) {
+            const got = p.symmetricDifferenceSize(q);
+            if (got !== want) fails.push(name + o + ': ' + got + ' want ' + want);
+        }
+    };
+    const a = mk(U, [1, 2, 3]);
+    row('overlap', a, mk(U, [3, 4]), 3);                         // {1, 2, 4}
+    row('disjoint', a, mk(U, [100, 70000]), 5);
+    row('empty x empty', mk(U, []), mk(U, [], [2, 1]), 0);
+    row('empty x 3 keys', mk(U, []), a, 3);
+    row('self', a, a, 0);
+    const full = new RS(U, 16, 16).addRange(C, 2 * C);
+    const o = [...Array.from({ length: 10 }, (_, i) => C + 7 * i + 1), ...Array.from({ length: 5 }, (_, i) => 2 * C + i)];
+    for (const lay of [[], [2, 1], [2, 2]]) row('FULL x 15 keys ' + JSON.stringify(lay), full, mk(U, o, lay), 65531); // 65,526 + 5
+    row('FULL x FULL', full, new RS(U, 16, 16).addRange(C, 2 * C), 0);
+    row('direct x paged', mk(U32, [5 * C + 1, 5 * C + 2, 9 * C + 7]), mk(U32, [9 * C + 7, 9 * C + 8, 5 * C + 2], [8, 3]), 2);
+    return fails;
+}
+
+function expectOps(a, ma, b, mb, inter, xor, chk) {
     chk(a.intersectionSize(b), inter, 'intersectionSize');
     chk(b.intersectionSize(a), inter, 'intersectionSize swapped');
     chk(a.intersects(b), inter > 0, 'intersects');
@@ -136,6 +171,8 @@ function expectOps(a, ma, b, mb, inter, chk) {
     chk(b.unionSize(a), ma.s.size + mb.s.size - inter, 'unionSize swapped');
     chk(a.differenceSize(b), ma.s.size - inter, 'differenceSize');
     chk(b.differenceSize(a), mb.s.size - inter, 'differenceSize swapped');
+    chk(a.symmetricDifferenceSize(b), xor, 'symmetricDifferenceSize');
+    chk(b.symmetricDifferenceSize(a), xor, 'symmetricDifferenceSize swapped');
 }
 
 // floors (C-25): <= 0.8 x the count measured on the BUILT sets (default seed 0: DP 107, PP 285, pb15 179, forced 280,
@@ -148,7 +185,7 @@ test('RoaringSetOps: seed printed', () => {
     assert.ok(Number.isInteger(BASE_SEED) && BASE_SEED >= 0 && BASE_SEED <= 0xFFFFFFFF);
 });
 
-test('RoaringSetOps A-1: all four ops == JS Set model on ' + PAIRS + ' seeded pairs; sets unchanged', () => {
+test('RoaringSetOps A-1: all five ops == JS Set model on ' + PAIRS + ' seeded pairs; sets unchanged', () => {
     for (let i = 0; i < PAIRS; i++) {
         const { U, la, lb, forced } = i < 49 ? NON_TAIL[i % NON_TAIL.length] : COMBOS[i % COMBOS.length]; // the 49 forced kind pairs skip the tail universe
         const rk = rng(mix(i, 0x9e3779b1));                          // keys
@@ -202,12 +239,13 @@ test('RoaringSetOps A-1: all four ops == JS Set model on ' + PAIRS + ' seeded pa
             assert.equal(state(A), stA, label + ' A changed by ' + what);
             assert.equal(state(B), stB, label + ' B changed by ' + what);
         };
-        expectOps(A, mA, B, mB, inter, chk);
+        expectOps(A, mA, B, mB, inter, modelXor(mA, mB), chk);
         // self (both sets)
         for (const [S, M, n] of [[A, mA, 'A'], [B, mB, 'B']]) {
             chk(S.intersectionSize(S), M.s.size, n + ' self intersectionSize');
             chk(S.unionSize(S), M.s.size, n + ' self unionSize');
             chk(S.differenceSize(S), 0, n + ' self differenceSize');
+            chk(S.symmetricDifferenceSize(S), 0, n + ' self symmetricDifferenceSize');
             chk(S.intersects(S), M.s.size > 0, n + ' self intersects');
         }
         // coverage
@@ -290,6 +328,47 @@ test('RoaringSetOps fixed rows (hand-computed): small sets, empty, FULL against 
     const p1 = mk(U32, [3 * 65536 + 1], [8, 3]), p2 = mk(U32, [4 * 65536 + 1]);
     assert.equal(p1.paged, true);
     assert.deepEqual([p1.intersects(p2), p1.intersectionSize(p2), p1.unionSize(p2)], [false, 0, 2]);
+    assert.deepEqual(xorRows(RoaringSet), []);
+});
+
+test('RoaringSetOps symmetricDifferenceSize over the whole universe 2^32: F x G, F x empty, F x the two poles', () => {
+    const F = new RoaringSet(U32).addRange(0, U32), G = new RoaringSet(U32).addRange(0, U32);
+    const E = new RoaringSet(U32);
+    const P = build(U32, [4, 8]);
+    P.add(0); P.add(U32 - 1);
+    assert.equal(P.paged, true);
+    const before = [F, G, E, P].map(state);
+    assert.deepEqual([F.symmetricDifferenceSize(G), G.symmetricDifferenceSize(F), F.symmetricDifferenceSize(F)], [0, 0, 0]);
+    assert.deepEqual([F.symmetricDifferenceSize(E), E.symmetricDifferenceSize(F)], [4294967296, 4294967296]);
+    assert.deepEqual([F.symmetricDifferenceSize(P), P.symmetricDifferenceSize(F)], [4294967294, 4294967294]);
+    assert.deepEqual([F, G, E, P].map(state), before);
+});
+
+// ---- symmetricDifferenceSize mutants: one substitution each on the engine text (anchor found once) ----------
+
+const XOR_HEAD = 'symmetricDifferenceSize(other) {\n';
+async function xorMutant(anchor, replacement) {
+    assert.equal(SRC.split(anchor).length - 1, 1, 'anchor count');
+    return (await import(dataUrl(SRC.replace(anchor, () => replacement)))).RoaringSet;
+}
+
+test('RoaringSetOps mutant: intersection subtracted once -> killed by overlap', async () => {
+    const fails = xorRows(await xorMutant('other._size - 2 * this', 'other._size - 1 * this'));
+    assert.ok(fails.includes('overlap: 4 want 3'), fails.join('\n'));
+});
+
+test('RoaringSetOps mutant: other size dropped -> killed by overlap', async () => {
+    const fails = xorRows(await xorMutant('this._size + other._size - 2 *', 'this._size - 2 *'));
+    assert.ok(fails.includes('overlap: 1 want 3'), fails.join('\n'));
+});
+
+// {} and a universe mismatch would not kill this one: the inner intersectionSize call throws the same errors
+test('RoaringSetOps mutant: guard removed -> symmetricDifferenceSize(null) loses its message', async () => {
+    const RS = await xorMutant(XOR_HEAD + '        if (!isRoaringSet(other) || other._u !== this._u) throwROther(other, this._u);\n', XOR_HEAD);
+    const msg = (C) => { try { new C(16).symmetricDifferenceSize(null); } catch (e) { return String(e && e.message); } return 'no throw'; };
+    assert.match(msg(RoaringSet), /expected a RoaringSet/);
+    assert.doesNotMatch(msg(RS), /expected a RoaringSet/);
+    assert.notEqual(msg(RS), 'no throw');
 });
 
 test('RoaringSetOps A-2: other not a RoaringSet -> TypeError; dump() unchanged', () => {
@@ -297,7 +376,7 @@ test('RoaringSetOps A-2: other not a RoaringSet -> TypeError; dump() unchanged',
     a.add(5); a.add(70000);
     const before = state(a);
     const bads = [undefined, null, {}, 0, new vEBTree(1024)];
-    for (const op of ['intersects', 'intersectionSize', 'unionSize', 'differenceSize']) {
+    for (const op of ['intersects', 'intersectionSize', 'unionSize', 'differenceSize', 'symmetricDifferenceSize']) {
         for (const bad of bads) {
             assert.throws(() => a[op](bad), (e) => e instanceof TypeError && /expected a RoaringSet/.test(e.message), op + '(' + String(bad && bad.constructor && bad.constructor.name) + ')');
             assert.equal(state(a), before, op + ' changed the set');
@@ -309,7 +388,7 @@ test('RoaringSetOps A-2: universe mismatch (2^20 vs 2^20 + 1) -> RangeError; nei
     const a = new RoaringSet(1048576), b = new RoaringSet(1048577);
     a.add(5); b.add(5); b.add(1048576);
     const sa = state(a), sb = state(b);
-    for (const op of ['intersects', 'intersectionSize', 'unionSize', 'differenceSize']) {
+    for (const op of ['intersects', 'intersectionSize', 'unionSize', 'differenceSize', 'symmetricDifferenceSize']) {
         assert.throws(() => a[op](b), (e) => e instanceof RangeError && /universe mismatch: expected 1048576, got 1048577/.test(e.message), op + ' a(b)');
         assert.throws(() => b[op](a), (e) => e instanceof RangeError && /universe mismatch: expected 1048577, got 1048576/.test(e.message), op + ' b(a)');
         assert.equal(state(a), sa);

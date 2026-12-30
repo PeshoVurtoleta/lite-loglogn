@@ -1,6 +1,7 @@
 /**
  * @zakkster/lite-loglogn -- RoaringSet rank / select oracle worker (0.8.0 unit 1, PLAN-roaring-rank-select
- * A-1..A-6, A-11 of PLAN-bf84). Not a test file: the npm glob `test/*.test.js` never matches it. Inert when merely imported
+ * A-1..A-6, A-11 of PLAN-bf84, A-12 of PLAN-xsz).
+ * Not a test file: the npm glob `test/*.test.js` never matches it. Inert when merely imported
  * (LANES and startRankJob are exported for RoaringRank.test.js and the later mutant file); the lanes run only
  * inside a node:worker_threads Worker with workerData.roaringRankJob === true.
  *
@@ -22,7 +23,7 @@
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { Meter } from './_roaring-count-worker.mjs';
 
-export const LANES = ['A-1', 'A-2', 'A-3', 'A-4', 'A-6', 'A-11'];
+export const LANES = ['A-1', 'A-2', 'A-3', 'A-4', 'A-6', 'A-11', 'A-12'];
 
 const WORKER_URL = new URL(import.meta.url);
 
@@ -761,7 +762,36 @@ function laneA11(RS, F) {
     return st;
 }
 
-const RUN = { 'A-1': laneA1, 'A-2': laneA2, 'A-3': laneA3, 'A-4': laneA4, 'A-6': laneA6, 'A-11': laneA11 };
+// --- A-12 (BF-97): rank with `_lo` and / or `_u` deleted or NaN -----------------------------------------------
+
+// top = the largest key the `_lo` half answers, min(U, 2^30) - 1: typed, not read from the set
+const A12 = [
+    { U: 100003, top: 100002, keys: [0, 7, 65536, 100002], xs: [0, 1, 7, 8, 65536, 65537, 100002, 100003, 100004] },
+    { U: U32, top: 1073741823, keys: [0, 7, 1073741823, 1073741824, 2147483648, U32 - 1],
+        xs: [0, 1, 7, 8, 1073741823, 1073741824, 1073741825, 2147483648, 2147483649, U32 - 1, U32, U32 + 1] },
+];
+const A12_BREAKS = [['deleted', (s, f) => { delete s[f]; }], ['NaN', (s, f) => { s[f] = NaN; }]];
+function laneA12(RS, F) {
+    let checks = 0;
+    for (const d of A12) for (const fields of [['_lo'], ['_u'], ['_lo', '_u']]) for (const [how, brk] of A12_BREAKS) {
+        const id = 'A-12 ' + (fields.length === 2 ? 'both' : fields[0]), shape = 'U=' + d.U + ' ' + how;
+        try {
+            const s = new RS(d.U);
+            for (const x of d.keys) s.add(x);
+            for (const f of fields) brk(s, f);
+            const before = JSON.stringify(s.dump());
+            for (const x of d.xs) {
+                const answered = fields.length === 2 ? false : fields[0] === '_lo' ? x <= d.U : x <= d.top;
+                F.expect(id + ' rank', shape, 'rank', x, s.rank(x), answered ? lbRef(d.keys, x) : undefined);
+                checks++;
+            }
+            if (JSON.stringify(s.dump()) !== before) F.add(id + ' state', 'shape=' + shape + ' changed the set');
+        } catch (e) { F.add(id + ' threw', 'shape=' + shape + ': ' + String(e && e.message)); }
+    }
+    return { checks };
+}
+
+const RUN = { 'A-1': laneA1, 'A-2': laneA2, 'A-3': laneA3, 'A-4': laneA4, 'A-6': laneA6, 'A-11': laneA11, 'A-12': laneA12 };
 
 if (!isMainThread && workerData !== null && typeof workerData === 'object' && workerData.roaringRankJob === true) {
     const { src, lanes } = workerData;

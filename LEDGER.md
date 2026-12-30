@@ -591,6 +591,9 @@ by file sha8). Sources: audit/2026-12-07/TRIAGE.md, opus-5.5_FINDINGS.md, fable-
   job wall; not used. Must-fail: 18/18 jobs at 300 ms -> TIMEOUT, exit 1.
 - Sources: be4b770; `.handoff/evidence/roaring-u0-killms.md`; `.handoff/evidence/burst-close/README.md`.
 - Rule: a timeout never takes a timed-out wall as its input.
+- 2026-12-30: KILL_MS is 550,000 by the same rule (sixth set-op lane: 38.3 s -> 50.9 s at low load,
+  x 1.329 on the 90.5 s job = 120.3 s, an estimate; x 4.5, rounded up). The equal number is a
+  coincidence, not the rejected timed-out figure.
 
 ### #33 -- The x2 control shared its instance with a third runner *(FIXED 2026-11-06, FILLER A24 / SPEC A18)*
 - G7-B3 attempts 1 and 2 exited 2 ONLY on the x2 cell (D w16 n4096 successor): SB-AA / SB

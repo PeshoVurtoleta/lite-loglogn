@@ -43,14 +43,14 @@
  *   R (RoaringSet, PLAN-roaringset-G5 tasks 5-7) follows V5: one Worker per
  *       (layout, family) job (test/_roaring-torture-worker.mjs, kill timer
  *       KILL_MS), 18 jobs: families ops 28 + gap 3 + conv 6 + clear 1 +
- *       setops 5 + range 1 = 44 gated lanes per layout, direct and paged = 88,
- *       + the 5 pair.* lanes of the 'mixed' pair job (A direct, B / C paged)
- *       = 93 (each: retained round 0 settled, transient excess < 1,024 B per
+ *       setops 6 + range 1 = 45 gated lanes per layout, direct and paged = 90,
+ *       + the 6 pair.* lanes of the 'mixed' pair job (A direct, B / C paged)
+ *       = 96 (each: retained round 0 settled, transient excess < 1,024 B per
  *       65,536 ops, gc major 0, arrayBuffers growth 0 settled, size / kinds
  *       restored, paged === the job; setops / pair / range work-checked, range
  *       edges-checked; range.addRange excess per layout on rangeExcess=d/p),
  *       the hi job per layout (U = 2^32, CV7 shape), ONE paged page-churn
- *       lane churn.page OUTSIDE the 93 (C-10 A10: gc maxMajor 0 only, its gc
+ *       lane churn.page OUTSIDE the 96 (C-10 A10: gc maxMajor 0 only, its gc
  *       maxMs REPORTED; poolOk true) and 4,096-cycle retention per layout
  *       (3 tracked per cycle, rangeBad 0; CR-retain flips in each). Paged
  *       knobs { maxPages, pageBits } (R_PAGED, JSON-checked against the
@@ -2581,10 +2581,10 @@ async function main() {
     // One Worker per (layout, family) job through test/_roaring-torture-worker.mjs
     // (startRoaringTorture: kill timer KILL_MS, never rejects, resolves
     // { result, error }). 18 jobs: direct and paged for each of ops 28 + gap 3 +
-    // conv 6 + clear 1 + setops 5 + range 1 = 44 gated lanes (88) and for hi
-    // (CV7-shape controls), ONE 'mixed' pair job (5 pair.* lanes, A direct,
-    // B / C paged R_PAGED.pair: 93 gated lanes in all), ONE paged churn job
-    // (lane churn.page, outside the 93, C-10 A10: gc maxMajor 0 only, its gc
+    // conv 6 + clear 1 + setops 6 + range 1 = 45 gated lanes (90) and for hi
+    // (CV7-shape controls), ONE 'mixed' pair job (6 pair.* lanes, A direct,
+    // B / C paged R_PAGED.pair: 96 gated lanes in all), ONE paged churn job
+    // (lane churn.page, outside the 96, C-10 A10: gc maxMajor 0 only, its gc
     // maxMs REPORTED on its line; poolOk true), and retention direct + paged.
     // setops / pair lane names are exactly R_SETOPS_OPS under the family prefix;
     // the range lane is range.addRange (its excess per layout -> rangeExcess).
@@ -2611,12 +2611,12 @@ async function main() {
     // the RoaringSet export fails closed: roaring=null on the GATE line, exit 1.
     const { RoaringSet } = await import('../LogLogN.js');
     // === worker FAMILY_LANES, key order included (JSON.stringify compare)
-    const R_FAMILIES = { ops: 28, gap: 3, conv: 6, clear: 1, churn: 1, setops: 5, pair: 5, range: 1 };
+    const R_FAMILIES = { ops: 28, gap: 3, conv: 6, clear: 1, churn: 1, setops: 6, pair: 6, range: 1 };
     const R_G1 = ['ops', 'gap', 'conv', 'clear'];
     const R_BOTH = R_G1.concat(['setops', 'range']);                       // lane families run direct AND paged
-    const R_LANES = 2 * R_BOTH.reduce((a, f) => a + R_FAMILIES[f], 0) + R_FAMILIES.pair;   // 93: 2 x 44 + 5 mixed
-    const R_CHURN = R_FAMILIES.churn;                                       // 1: churn.page, outside the 93
-    const R_SETOPS_OPS = ['intersects.hit', 'intersects.miss', 'intersectionSize', 'unionSize', 'differenceSize'];
+    const R_LANES = 2 * R_BOTH.reduce((a, f) => a + R_FAMILIES[f], 0) + R_FAMILIES.pair;   // 96: 2 x 45 + 6 mixed
+    const R_CHURN = R_FAMILIES.churn;                                       // 1: churn.page, outside the 96
+    const R_SETOPS_OPS = ['intersects.hit', 'intersects.miss', 'intersectionSize', 'unionSize', 'differenceSize', 'symmetricDifferenceSize'];
     const R_CONTROLS = ['CR-dupSrc', 'CR-box', 'CR-has', 'CR-conv', 'CR-abConv', 'CR-gcKick', 'CR-retain', 'CR-pageMap',
         'CR-setops', 'CR-addRange', 'CR-rangeArr'];
     const R_HI_BOX = ['successor', 'predecessor', 'min', 'max'];

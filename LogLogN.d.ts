@@ -520,12 +520,14 @@ export class RoaringSet {
      * universe (either layout, a direct x paged pair included; any pageBits): otherwise
      * TypeError (not a RoaringSet) or RangeError (universe mismatch). In optimized code allocate nothing for
      * counts < 2^30; a count >= 2^31 on Node (>= 2^30 pointer-compressed) returns boxed (EXPECTED, not measured).
-     * Neither set changes.
+     * Neither set changes. The counts of that note are the intersection and the result: a small or zero difference
+     * of two huge sets can still box. symmetricDifferenceSize counts the keys in exactly one of the two sets.
      */
     intersects(other: RoaringSet): boolean;
     intersectionSize(other: RoaringSet): number;
     unionSize(other: RoaringSet): number;
     differenceSize(other: RoaringSet): number;
+    symmetricDifferenceSize(other: RoaringSet): number;
 
     /** Cold. Removes every key and restores the constructed (empty) state. Allocates nothing. */
     clear(): void;

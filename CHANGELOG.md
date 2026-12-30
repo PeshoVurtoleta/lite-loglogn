@@ -6,8 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-`RoaringSet` gets `rank(x)` and `select(k)`. The range guards of all five classes change form, with the
-same answers: they now also fail closed when `_u` is missing or NaN.
+`RoaringSet` gets `rank(x)`, `select(k)` and `symmetricDifferenceSize(other)`. The range guards of all
+five classes change form, with the same answers: they now also fail closed when `_u` is missing or NaN.
 
 ### Added
 
@@ -20,6 +20,10 @@ same answers: they now also fail closed when `_u` is missing or NaN.
   optimized code for arguments and results < 2^30; a `rank` argument >= 2^31 at a non-inlined call
   site, or a result >= 2^31 on Node, may box a HeapNumber (not measured).
   Why no cache: `LEDGER.md` #85; see the 2026-12-30 addendum of `decisions/0010-roaringset.md`.
+- **`RoaringSet.symmetricDifferenceSize(other)`.** Returns the number of keys in exactly one of the two
+  sets, over one intersection pass. Same errors as `intersectionSize` (`TypeError` / `RangeError`);
+  nothing is written. 0 B in optimized code for counts < 2^30, the counts being the intersection and the
+  result; a count >= 2^31 can box when a call is not inlined.
 
 ### Changed
 
@@ -31,8 +35,8 @@ same answers: they now also fail closed when `_u` is missing or NaN.
   `test/BoxFreeParity.test.js`. See `LEDGER.md` #82.
 - **Comments** in `LogLogN.js`: the 0 B claim of the XFastTrie cuckoo reseed names its condition ("in
   optimized code"), `_lI32` adds no buffer bytes, and the `rank` bound covers arguments and counts.
-- The byte pins of the StratifiedBitset, XFastTrie and YFastTrie regions and of the whole file are re-cut to
-  the 0.8.0 development build (sha256 e324f78b...).
+- The byte pins of the StratifiedBitset, XFastTrie and YFastTrie regions are re-cut to the 0.8.0
+  development build (sha256 e324f78b...).
 
 ### Tests
 
@@ -41,8 +45,12 @@ same answers: they now also fail closed when `_u` is missing or NaN.
   census in `test/RoaringLb16.test.js` covers `_rankIn`.
 - `test/BoxFreeParity.test.js` grows from 20 to 23 tests. Its broken-field cells grow from 54 to 108: 54 with
   `_lo` and 54 with `_u` deleted or NaN. On the engine of commit bcf6eb2 exactly the 54 `_u` cells are red.
-- `test/RoaringRank.test.js` (5 to 7 tests) adds a lane for `rank` / `select` after a page return, a
-  `clear()` and a thrown add. `test/RoaringRankMutants.test.js` grows from 24 to 30 tests.
+- `test/RoaringRank.test.js` (8 tests) has a lane for `rank` / `select` after a page return, a `clear()`
+  and a thrown add, and a lane for the `_lo` half of the rank guard. `test/RoaringRankMutants.test.js`
+  has 33 tests.
+- `test/RoaringSetOps.test.js` grows from 6 to 10 tests.
+- Torture: the R lanes go from 93 to 96, and the per-job kill timer of the RoaringSet torture worker from
+  410,000 to 550,000 ms.
 
 ## [0.7.2] - 2026-12-29
 

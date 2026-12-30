@@ -247,10 +247,10 @@ START -- what do you need on a BOUNDED integer universe?
   is 31,656 B against 746,402 B direct (DETERMINISTIC, `byteLength`). The default
   constructor is direct at every U.
 - Cold counting set ops over two sets (`intersects`, `intersectionSize`, `unionSize`,
-  `differenceSize`): nothing is materialized, either layout on either side.
+  `differenceSize`, `symmetricDifferenceSize`): nothing is materialized, either layout on either side.
 - An array container carries a 66 B offset table, so `has` searches one 2,048-key window
   instead of the whole array.
-- 0 B/op hot paths in optimized code for keys < 2^30 (DETERMINISTIC: torture GATE `roaring lanes=93/93
+- 0 B/op hot paths in optimized code for keys < 2^30 (DETERMINISTIC: torture GATE `roaring lanes=96/96
   churn=1/1 ctl=19/19`). A key >= 2^31 returned by `successor` /
   `predecessor` / `min` / `max` can box when the call is not inlined: successor, predecessor,
   add and delete are over the 460 B inlining limit (has 455 B, min / max 56 B are

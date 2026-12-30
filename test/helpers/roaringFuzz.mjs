@@ -272,7 +272,7 @@ export function runRoaringFuzz(RoaringSet, opts) {
         return null;
     }
 
-    // Set ops (G3, SPEC C-21): all four against the model, both argument orders, self, and neither set written
+    // Set ops (G3, SPEC C-21): all five against the model, both argument orders, self, and neither set written
     // (size + dump() before == after). Expected values come from the JS Set model only.
     const stateKey = (rs) => rs.size + '|' + JSON.stringify(rs.dump());
     function checkPair(a, ma, b, mb) {
@@ -280,6 +280,9 @@ export function runRoaringFuzz(RoaringSet, opts) {
         let inter = 0;
         const [sm, lg] = ma.s.size <= mb.s.size ? [ma.s, mb.s] : [mb.s, ma.s];
         for (const k of sm) if (lg.has(k)) inter++;
+        let xr = 0;                       // counted key by key, never from sizes
+        for (const k of ma.s) if (!mb.s.has(k)) xr++;
+        for (const k of mb.s) if (!ma.s.has(k)) xr++;
         // one call, one compare, then dump() + size of both sets must be unchanged (A-1: after EVERY call)
         const one = (name, got, want) => {
             if (got !== want) return name + ' ' + got + ' vs ' + want;
@@ -294,7 +297,9 @@ export function runRoaringFuzz(RoaringSet, opts) {
             one('a self intersectionSize', a.intersectionSize(a), ma.s.size) || one('a self unionSize', a.unionSize(a), ma.s.size) ||
             one('a self differenceSize', a.differenceSize(a), 0) || one('a self intersects', a.intersects(a), ma.s.size > 0) ||
             one('b self intersectionSize', b.intersectionSize(b), mb.s.size) || one('b self unionSize', b.unionSize(b), mb.s.size) ||
-            one('b self differenceSize', b.differenceSize(b), 0) || one('b self intersects', b.intersects(b), mb.s.size > 0);
+            one('b self differenceSize', b.differenceSize(b), 0) || one('b self intersects', b.intersects(b), mb.s.size > 0) ||
+            one('symmetricDifferenceSize', a.symmetricDifferenceSize(b), xr) || one('symmetricDifferenceSize (swapped)', b.symmetricDifferenceSize(a), xr) ||
+            one('a self symmetricDifferenceSize', a.symmetricDifferenceSize(a), 0) || one('b self symmetricDifferenceSize', b.symmetricDifferenceSize(b), 0);
     }
 
     // ---- W2 probes ---------------------------------------------------------------------------------------------

@@ -8,7 +8,7 @@
  * timer and by nothing else: the Worker says 'armed' just before the one select call and never answers. The
  * UNMUTATED text goes through every one of the same paths and must come back clean.
  *
- * Lanes A-1..A-4, A-6 and A-11 are those of _roaring-rank-worker.mjs. Two paths the worker does not have live here (this file
+ * Lanes A-1..A-4, A-6, A-11 and A-12 are those of _roaring-rank-worker.mjs. Two paths the worker does not have live here (this file
  * is its own Worker when workerData.rankMutJob is set): `corrupt` (_size / _u / _card overwritten) and `dense` (a
  * bitmap chunk with full bytes, which no worker lane holds, so `& 15` -> `& 7` in the SWAR select survives them).
  *
@@ -232,6 +232,10 @@ if (isMainThread) {
         ['top bit set before the page is acquired', 'if (this._pSh !== 0) m = this._pageAcquire(c);\n        this._kind[m] = 7;',
             'this._topSet(c);\n        if (this._pSh !== 0) m = this._pageAcquire(c);\n        this._kind[m] = 7;',
             'A-11', 'A-11 thrown add rank'],
+        ['rank x > _lo', '(!(x <= this._lo) && !(x < this._u))) return x === this._u ?',
+            '(x > this._lo && !(x < this._u))) return x === this._u ?', 'A-12', 'A-12 _lo rank'],
+        ['rank _lo half dropped', '(!(x <= this._lo) && !(x < this._u))) return x === this._u ?',
+            '(!(x < this._u))) return x === this._u ?', 'A-12', 'A-12 _u rank'],
     ];
     // [id, anchor, replacement, hang path]
     const HANG_ROWS = [
@@ -259,12 +263,12 @@ if (isMainThread) {
         ? startOwnJob(r[3], urlOf(SRC.replace(r[1], () => r[2])), HANG_MS)
         : null));
 
-    test('every anchor occurs exactly once in ../LogLogN.js; 18 row mutants and 3 hang mutants, ids unique', () => {
+    test('every anchor occurs exactly once in ../LogLogN.js; 20 row mutants and 3 hang mutants, ids unique', () => {
         const all = [...ROWS, ...HANG_ROWS];
         assert.deepEqual(all.filter((r) => count(r[1]) !== 1).map((r) => r[0] + ' count ' + count(r[1])), []);
         assert.deepEqual(all.filter((r) => r[1] === r[2]).map((r) => r[0]), []);
         assert.equal(new Set(all.map((r) => r[0])).size, all.length);
-        assert.equal(ROWS.length, 18);
+        assert.equal(ROWS.length, 20);
         assert.equal(HANG_ROWS.length, 3);
     });
 

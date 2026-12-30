@@ -1,5 +1,5 @@
 /**
- * @zakkster/lite-loglogn -- RoaringSet rank / select (0.8.0 unit 1, PLAN-roaring-rank-select A-1..A-6, A-11 of PLAN-bf84;
+ * @zakkster/lite-loglogn -- RoaringSet rank / select (0.8.0 unit 1, PLAN-roaring-rank-select A-1..A-6, A-11 of PLAN-bf84, A-12 of PLAN-xsz;
  * DETERMINISTIC tier, no timing assertion). The oracle, the shapes and the read pins live in
  * test/_roaring-rank-worker.mjs (header); each lane runs in its own Worker under a kill timer, so a hang, a
  * worker error or a missing result fails its test.
@@ -64,8 +64,8 @@ test('A-6 / A-5: exact typed-array reads per shape; nothing written', T, async (
     assert.equal(r.stats['A-6'].shapes, 17);
 });
 
-// Regression pins, this test and the next: the engine already answers these; the three A-11 mutant rows are the
-// must-fail controls of the lane.
+// Regression pins, A-11 and A-12: the engine already answers these; their mutant rows (three A-11, two A-12) are
+// the must-fail controls of the two lanes.
 test('A-11: rank / select after a throwing write, a page return and clear() twice equal the model', T, async () => {
     const r = await job('A-11');
     clean(r);
@@ -78,6 +78,13 @@ test('A-11: rank / select after a throwing write, a page return and clear() twic
     // a check of a set of n keys is 1 size + 24 ranks + n + 1 selects = 26 + n: the page scenario 3 x 30 + 27, the two
     // other throws 29 + 290, clear 2 x (129 + 2 x 26 + 129)
     assert.equal(s.checks, 1056);
+});
+
+test('A-12: rank with _lo and / or _u deleted or NaN answers only the range the other bound still covers', T, async () => {
+    const r = await job('A-12');
+    clean(r);
+    // 3 field sets x 2 breaks x (9 x at U = 100,003 + 12 x at U = 2^32)
+    assert.equal(r.stats['A-12'].checks, 126);
 });
 
 test('every lane of the worker ran in this file', () => {

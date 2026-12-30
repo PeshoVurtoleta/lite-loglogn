@@ -519,6 +519,7 @@ const rix: boolean = r1.intersects(r2);
 const ris: number = r1.intersectionSize(r2);
 const rus: number = r1.unionSize(r2);
 const rds: number = r1.differenceSize(r2);
+const rxs: number = r1.symmetricDifferenceSize(r2); void rxs;
 void rix; void ris; void rus; void rds;
 // @ts-expect-error -- intersects rejects a vEBTree.
 r1.intersects(vb);
@@ -528,6 +529,8 @@ r1.intersectionSize(vb);
 r1.unionSize(vb);
 // @ts-expect-error -- differenceSize rejects a vEBTree.
 r1.differenceSize(vb);
+// @ts-expect-error -- symmetricDifferenceSize rejects a vEBTree.
+r1.symmetricDifferenceSize(vb);
 
 // dump: kind is exactly the literal union, chunks is readonly.
 const rdump: RoaringSetDump = r1.dump();

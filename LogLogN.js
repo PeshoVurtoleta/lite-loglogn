@@ -3742,6 +3742,18 @@ export class RoaringSet {
     }
 
     /**
+     * Cold, O(chunks both sets hold). |this XOR other| = size + other.size - 2 * intersectionSize(other) (one
+     * intersection pass). Same `other` contract and allocation note as intersectionSize(); the note's counts are here
+     * the intersection and the result.
+     * @param {RoaringSet} other
+     * @returns {number}
+     */
+    symmetricDifferenceSize(other) {
+        if (!isRoaringSet(other) || other._u !== this._u) throwROther(other, this._u);
+        return this._size + other._size - 2 * this.intersectionSize(other);
+    }
+
+    /**
      * Cold. |chunk c of this AND chunk c of other| as a Smi (<= 65,536); with stopAtOne, 1 at the first
      * shared key. Each set reads chunk c through ITS OWN row (`this._mi(c)` / `other._mi(c)`) and its own
      * arrays, so a direct x paged pair and differing pageBits are exact (C-6). Kind 0 on either side -> 0.

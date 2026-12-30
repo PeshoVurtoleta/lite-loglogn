@@ -447,3 +447,13 @@ rank or select). Iteration is unchanged: there is still no iterator and no `forE
   words, so inconsistent counts cannot make it loop.
 - No live counts: they tax `add` + `delete` (LEDGER #85). A cold `buildRank()` waits for a named
   consumer and then comes behind the same two methods.
+
+## Addendum 2026-12-30 -- `symmetricDifferenceSize`
+
+History above is unchanged. This Addendum amends C-6: it gains a fifth counting op.
+
+- Built, unreleased: `symmetricDifferenceSize(other)` is the number of keys in exactly one of the two
+  sets, |A| + |B| - 2|A n B|, over one intersection pass. Same `other` contract as
+  `intersectionSize`.
+- No new field, and no change to any existing method.
+- The torture R lanes go from 93 to 96.

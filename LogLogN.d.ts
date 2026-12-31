@@ -492,13 +492,19 @@ export class RoaringSet {
      * Number of keys strictly less than x, in [0, size]. x is an integer in [0, universe]; rank(universe) === size.
      * A bad x (not a number, not an integer, out of range) returns undefined. Never throws, never writes.
      * Cost, no cache: inside the key's chunk <= 17 reads (array) or up to about 2,075 (bitmap, runs); for the chunks below x, one read per live
-     * chunk (two when paged) plus one per 32 chunks (at most 2,048). A count >= 2^31 may box.
+     * chunk (two when paged) plus one per 32 chunks (at most 2,048). In optimized code allocates nothing for
+     * arguments and counts < 2^30; unoptimized code may box. An argument >= 2^31 on Node (>= 2^30
+     * pointer-compressed) may box; a count that large may box up to one HeapNumber per live chunk passed, not one
+     * per call.
      */
     rank(x: number): number | undefined;
 
     /**
      * The k-th smallest key, 0-based: select(rank(x)) === x for every key x. k outside [0, size), or not an integer: undefined.
-     * Never throws, never writes. A returned key >= 2^31 may box, as successor's does.
+     * Never throws, never writes. In optimized code allocates nothing for arguments and keys < 2^30; unoptimized
+     * code may box. An argument or a returned key >= 2^31 on Node (>= 2^30 pointer-compressed) may box; in Maglev
+     * code the count still to skip may box too, up to one HeapNumber per live chunk passed (in TurboFan code it
+     * does not).
      */
     select(k: number): number | undefined;
 
@@ -532,8 +538,8 @@ export class RoaringSet {
      * Counting set ops, cold, O(chunks both sets hold). `other` must be a RoaringSet of the same
      * universe (either layout, a direct x paged pair included; any pageBits): otherwise
      * TypeError (not a RoaringSet) or RangeError (universe mismatch). In optimized code allocate nothing for
-     * counts < 2^30; a count >= 2^31 on Node (>= 2^30 pointer-compressed) may box as a HeapNumber when the call is not
-     * inlined.
+     * counts < 2^30; a count >= 2^31 on Node (>= 2^30 pointer-compressed) may box up to one HeapNumber per live
+     * chunk passed (a chunk both sets hold), not one per call.
      * Neither set changes. The counts of that note are the intersection and the result: a small or zero difference
      * of two huge sets can still box. symmetricDifferenceSize counts the keys in exactly one of the two sets.
      */

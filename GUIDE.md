@@ -290,17 +290,24 @@ START -- what do you need on a BOUNDED integer universe?
 ### Pick it by hand
 
 - Contract and space (DETERMINISTIC): `npm test` (`RoaringSet`, `RoaringFuzz`,
-  `RoaringMutants`, `RoaringSetOps`, `RoaringRange`, `RoaringPagedSpace`,
-  `RoaringCount`, `RoaringBytecode`, `DocSync`); `new RoaringSet(U, ...).byteLength`.
+  `RoaringMutants`, `RoaringSetOps`, `RoaringSetOpsKernels`, `RoaringRange`,
+  `RoaringPagedSpace`, `RoaringCount`, `RoaringBytecode`, `RoaringRank`,
+  `RoaringRankMutants`, `RoaringForEach`, `RoaringForEachMutants`, `DocSync`);
+  `new RoaringSet(U, ...).byteLength`.
 - Zero-GC (DETERMINISTIC): `npm run torture` (the R section); `forEach` has no torture
-  lane, it is gated by `test/RoaringForEachAlloc.test.js` in `npm test`.
+  lane, it is gated by `test/RoaringForEachAlloc.test.js` in `npm test`. `rank` /
+  `select` have none either: their 0 B claim is gated by
+  `test/RoaringRankAlloc.test.js`, not by torture. The set-op loops are also gated by
+  `test/RoaringSetOpsAlloc.test.js`.
 - `forEach` against the `successor` loop (REPORTED, research builds): 0.09 to 0.75 x the
   time of the loop with one callback, 0.35 to 1.19 x with six different ones. With six,
   bitmaps, a full chunk and one-key chunks gain nothing or lose: 1.00 to 1.19 x. Lower is
   faster; the callback is one addition and never writes. Apple M4 Pro, Node v26.8.2,
   K = 11, 3 compilations, 2026-12-30, two runs (run 1 QUIET, run 2 PRELIMINARY). The
   array rows come from run 1 only. The one-key rows (0.75 and 1.19) come from run 2 only:
-  the build of run 1 had no direct exit for one-key chunks.
+  the build of run 1 had no direct exit for one-key chunks. Load1: run 1 2.62 -> 3.89,
+  run 2 7.27 -> 2.08. Both runs patched engine sha 9fab1fb6; the builds files were
+  0e83d2cf (run 1) and 02665ac8 (run 2) (`f1-1.log`, `f1-2.log`).
 - Speed (REPORTED, release-time, quiet host): `npm run witness:roar` vs StratifiedBitset;
   1 run on 2026-11-06 (Apple M4 Pro, Node v26.8.2, QUIET, load1 2.53 -> 2.92, 144 of
   147 cells conclusive). Digest ratios (lower median over conclusive cells, > 1 =

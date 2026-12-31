@@ -9,7 +9,7 @@ cleared.*
 Numbering note: entries are numbered once, in section order (A #1-#16, B #17-#29, C #30-#39, D
 #40-#46, #54); #55 is at the end of section A; #47-#51 are the 2026-11-06 pre-release audit (end of
 section B); #52 and #53 are in section C (after #39). #56 and #57 are at the end of section B (after #51); #58 is at the end of
-section C (after #53). #59 is at the end of section A (after #55); #60 at the end of section B (after #57); #61 and #62 at the end of section C (after #58). #65 and #66 are at the end of section B (after #60, under "Pre-release audit 2026-12-07"); #67 at the end of section C (after #62); #68 at the end of section D (after #54); #69 at the end of section C (after #67). #63 and #64 are the audit fix burst's batch b (both section B, placed after #66). #70, #71 and #72 are at the end of section D (after #68). #73 is at the end of section C (after #69). #74 and #76 are at the end of section D (after #72, in that order); #75 is at the end of section C (after #73). #77-#80 are the 2026-12-26 pre-release audit (end of section B, after #64, under its own heading). #81 is at the end of section D (after #76). #82 and #83 are the 2026-12-27 scoped audit (end of section B, after #80, under its own heading). #84 is at the end of section C (after #75). #85 is at the end of section A (after #59). #86 is at the end of section D (after #81). #87 is at the end of section A (after #85). #88 is at the end of section C (after #84). A new entry takes the next free number (#89 on) and is placed at the end of its
+section C (after #53). #59 is at the end of section A (after #55); #60 at the end of section B (after #57); #61 and #62 at the end of section C (after #58). #65 and #66 are at the end of section B (after #60, under "Pre-release audit 2026-12-07"); #67 at the end of section C (after #62); #68 at the end of section D (after #54); #69 at the end of section C (after #67). #63 and #64 are the audit fix burst's batch b (both section B, placed after #66). #70, #71 and #72 are at the end of section D (after #68). #73 is at the end of section C (after #69). #74 and #76 are at the end of section D (after #72, in that order); #75 is at the end of section C (after #73). #77-#80 are the 2026-12-26 pre-release audit (end of section B, after #64, under its own heading). #81 is at the end of section D (after #76). #82 and #83 are the 2026-12-27 scoped audit (end of section B, after #80, under its own heading). #84 is at the end of section C (after #75). #85 is at the end of section A (after #59). #86 is at the end of section D (after #81). #87 is at the end of section A (after #85). #88 is at the end of section C (after #84). #89 is at the end of section B (after #83, under "Scoped audit 2026-12-31"). #90 is at the end of section A (after #87). A new entry takes the next free number (#91 on) and is placed at the end of its
 section; existing numbers never move. Commit ids are as on `main` after the maintainer's
 message rewrites (see #42); a pre-rewrite id appears only in #42, as the id that moved
 (a57c46f, f480ab4, 5601706 are not on main). `.handoff/` is gitignored: its paths resolve in
@@ -40,13 +40,13 @@ vEB PLAN A9, vEB PLAN C-19).
    loses to one that pays per live chunk, even at +1 to +4 reads. *(#1, #4, #9)*
 6. **A timing verdict is only as good as its control's isolation and the host state.** A
    shared instance, a lane-structural probe drift or a loaded host each moved a verdict; quote
-   ranges across runs, never one run. *(#31, #33, #34, #61, #62, #85)*
+   ranges across runs, never one run. *(#31, #33, #34, #61, #62, #85, #90)*
 7. **Timers and floors come from a measured worst, with headroom, on the build they guard.**
    *(#32, #37)*
 8. **Counts, traces and searches each prove one thing.** Counts are not time; EXPECTED is not
    TRACED; a hill-climb maximum is a lower bound. *(#35, #36, #73, #78)*
 9. **A doc claim is gated, engine-derived, or removed.** An exception recorded in one place
-   (an ADR) reaches every surface that states the rule. *(#29, #40, #48, #64, #66, #71, #74, #76, #78)*
+   (an ADR) reaches every surface that states the rule. *(#29, #40, #48, #64, #66, #71, #74, #76, #78, #89)*
 10. **A REJECT chain names a class: close the class, not the survivor; park after the second
     REJECT.** *(#40, #41, #74, #86)*
 11. **Name a build by its content, not its commit id.** Rewrites and autostash move ids and
@@ -56,14 +56,15 @@ vEB PLAN A9, vEB PLAN C-19).
 13. **Quote the claim, not the reviewer's sentence.** *(#45, #70)*
 14. **A DETERMINISTIC gate may not rest on an unverified JIT decision.** A control that only
     flips when TurboFan boxes a value either checks the tier or reports no verdict; otherwise
-    load turns it into a coin. *(#31, #50, #73, #75, #84, #88)*
+    load turns it into a coin. *(#31, #50, #73, #75, #84, #88, #89)*
 15. **One auditor is a sample, not a census.** Two blind auditors with one brief found
     disjoint sets; a cold pass that "checks" a contract once can miss its second application.
     The 2026-12-07 audit is a second source: 3 of 8 distinct findings common, 1 Opus-only, 4
     Fable-only (audit/2026-12-07/TRIAGE.md "Overlaps and misses").
     The 2026-12-26 audit is a third: 2 of 8 common, 2 Opus-only, 4 Fable-only (audit/2026-12-26/TRIAGE.md).
     The 2026-12-27 scoped audit is a fourth: 3 of 9 common, 2 Opus-only, 3 Fable-only, 1 by the orchestrator
-    (audit/2026-12-27/TRIAGE.md). *(#47, #51, #63, #64, #66)*
+    (audit/2026-12-27/TRIAGE.md). The 2026-12-31 scoped audit is a fifth: 3 of 7 common, 1 Opus-only, 3 Fable-only
+    (audit/2026-12-31/TRIAGE.md). *(#47, #51, #63, #64, #66)*
 
 ---
 
@@ -244,6 +245,14 @@ vEB PLAN A9, vEB PLAN C-19).
 - Built instead (unreleased, for 0.8.0): the checked scan, which visits what the successor loop would.
 - Trap (Law 1): four row-check mutants survived the first proof, until directed cases moved a metadata page and a slot to another chunk.
 - Sources: RESEARCH.md section 29; `.handoff/PROPOSAL-roaring-foreach.md`; `.handoff/research/roaring-foreach/` (builds.mjs, f0-proof.mjs, logs/).
+
+### #90 -- The array merge cut at 16x *(REFUSED 2026-12-31, probe runs 4 to 6)*
+- Question: should `_intersectArrayArray` merge when the longer side is < 16 x the shorter?
+- Refused: with the 16x cut a lane at 23x, which takes the gallop, got slower. Moving the merge to its own method did not remove that (1.093). Cutting at 8x did in the same run (0.998 at 23x, highest array lane 1.011), but not in the later 13-round strict run: 1.035 at 23x, 1.056 at 15x, 1.082 at 18x (`final-timing--strict.log`).
+- The cause is NOT known.
+- Trap (Law 6): a 7-round plain run read "no loss" where 13 strict rounds read up to 8%. A "no loss" verdict needs the longer run.
+- Built instead (unreleased, for 0.8.0): `_mergeArrayArray`, used when the longer side is < 8 x the shorter.
+- Sources: RESEARCH.md section 30; `.handoff/research/lemire-setops/logs/` (ls1-run4.log, ls1-run5.log, ls1-run6p.log, final-timing--strict.log).
 
 ---
 
@@ -573,6 +582,18 @@ by file sha8). Sources: audit/2026-12-07/TRIAGE.md, opus-5.5_FINDINGS.md, fable-
 - Rule (Law 1): when a change is made for a property, the gate for that property lands with the change; "no gate" beside a
   DETERMINISTIC claim is a finding, not a tier.
 - Sources: audit/2026-12-27/TRIAGE.md U2 and "Rulings"; opus-5.6_FINDINGS.md (opus-5.6-1); fable-5.2_FINDINGS.md (fable-5.2-2).
+
+### Scoped audit 2026-12-31
+
+### #89 -- A count past 2^31 boxed once per loop step, and the docs said once per call *(FOUND 2026-12-31, scoped audit, both auditors; T1, MEDIUM; `select` fixed for TurboFan, the rest documented; unreleased, for 0.8.0)*
+- On the set of all 2^32 keys, `select(2^32 - 1)` allocated 524,304 B per call in TurboFan code; `rank` and the set-op sizes 8 to 16 KB per call in Maglev code. No answer was wrong.
+- Mechanism: one tagged loop variable. `let r = k` started as the caller's HeapNumber, so every `r -= n` made a new one.
+- FIXED in `select`: `let r = +k`. It reads 32 B per call in TurboFan code (gated, `test/RoaringRankAlloc.test.js`).
+- NOT fixed in Maglev code: there `select` still reads about 524 KB per call, with and without the `+` (review r3).
+- Trap: the fix was first described as a fix for the call. It holds in one tier only, so every sentence on it names the tier.
+- Rule (Law 9, Law 14): an allocation claim names the tier it was read in, and its gate checks that tier. In no law yet: a count that can pass 2^31 starts as a double.
+- Provenance: Node v26.8.2, V8 14.6, darwin arm64, 2026-12-31; bytes, not time. The Maglev figures are REPORTED: two auditors (rank, set ops) and review r3 (select, natural tier-up). Only the 32 B is gated.
+- Sources: audit/2026-12-31/TRIAGE.md T1; `.handoff/evidence/isx/reviews/review-code-D-r3.md`, `hd-RoaringRankAlloc-1.log`.
 
 ---
 

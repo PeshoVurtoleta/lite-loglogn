@@ -1255,7 +1255,7 @@ which fits this family's bounded-in-U theme (section 2).
 | id | milestone | content | size |
 | --- | --- | --- | --- |
 | **R1** | core set | top-level chunk index + array / bitmap / run containers from a slab pool; `add` / `delete` / `has` / `successor` / `predecessor` / `size` / iterate; conversions at the 4,096 crossover | large |
-| **R2** | set algebra | `union` / `intersect` / `difference` / `xor` container by container (galloping intersection for array x array); `rank` / `select` (built uncached, unreleased, for 0.8.0; no prefix column) | medium |
+| **R2** | set algebra | `union` / `intersect` / `difference` / `xor` container by container (galloping intersection for array x array; as built 2026-12-31 the counting ops use a 4-key-skip merge for arrays of close sizes, RESEARCH 30); `rank` / `select` (built uncached, unreleased, for 0.8.0; no prefix column) | medium |
 | **R3** | interop | read / write the portable RoaringFormatSpec; deserialize into pooled containers; fail closed on a malformed stream | medium |
 | R4 *(candidate, 2026-10-21)* | zero-copy view | a read-only `RoaringView` over an `ArrayBuffer` in the portable format: `has` / `successor` jump to one container through the offset header, with no per-container allocation. Reads go through `DataView` (cookie-12347 streams can put containers at odd offsets) | medium |
 
@@ -1515,6 +1515,8 @@ BEFORE Batch B: its B2 moves the k = 2 searches in has / add / delete / successo
   runs). No fit (LiteBisect R-6).
 - intersect gallop + exact (inventory lines 3628 / 3635, not re-checked): RESEARCH 17.5 left it branchy.
   lowerBoundHint is a gallop with a different contract; not a candidate unless measured.
+  Note 2026-12-31: `_intersectArrayArray` now hands close sizes to `_mergeArrayArray` (RESEARCH 30); the
+  gallop's own search is unchanged.
 
 Rules if this is ever picked up:
 - Adoption is this package's own reviewed change, with its own A/B that times the consumer, not the
@@ -1551,18 +1553,18 @@ RESEARCH.md section 24. StratifiedBitset, vEBTree and the array-container search
 
 ## Carry-save popcount: LEAD CS1 (note added 2026-12-30 from the lite-fastbit32 orchestrator; a LEAD, not a plan)
 
-RESEARCH.md section 28. Harley-Seal adds 8 words with carry-save adders and pays one SWAR popcount per group. Measured in sibling probes, NOT in this package.
+RESEARCH.md section 28. Harley-Seal adds 8 words with carry-save adders and pays one SWAR popcount per group. Measured in sibling probes; in this package only the bitmap x bitmap half (2026-12-31, RESEARCH 30).
 
 - **CS1 (engine candidate, cold paths, no API change): `RoaringSet.rank` on a bitmap chunk** (`_rankIn`). It counts up to 2,047 consecutive words one at a
   time, a loop like the ones that read 1.7x to 2.0x from 256 words up in the sibling probes (REPORTED, one host). The gain here is EXPECTED, not
   measured. Whether short prefixes need the plain loop is open. No stored counts, so `add` / `delete` do not change (unlike the live counts of
   RESEARCH 27, a WALL).
-- **Second site: `_intersectBitmapBitmap`,** directly only for a group of 32 words that are non-empty in both containers (`(sumA & sumB) === -1`). With random
+- **Second site BUILT (2026-12-31, unreleased, for 0.8.0; RESEARCH 30): `_intersectBitmapBitmap`,** directly only for a group of 32 words that are non-empty in both containers (`(sumA & sumB) === -1`). With random
   keys that is about half the groups at 13% density and almost all at 20%; practically none at 6% or below (arithmetic).
 - `_rangeScanN` has the same consecutive loop as `rank`; the run-start counts in `runOptimize` and `_rangeScanR` always visit all 2,048 words. `_selBmp` does
   not fit directly.
-- First step: an untracked probe with the kill rules of RESEARCH 28.4 (the `rank` rule was ruled 2026-12-30), no source edit. The probe itself is not
-  approved, and CS1 is not in 0.8.0 unless the maintainer rules it.
+- The `rank` half stays a lead. First step: an untracked probe with the kill rules of RESEARCH 28.4 (the `rank` rule was ruled 2026-12-30), no source
+  edit. That probe is not approved, and the `rank` half is not in 0.8.0 unless the maintainer rules it.
 - **Reopens with:** the maintainer's word, or a consumer that ranks bitmaps or compares dense sets often.
 
 MIT (c) Zahary Shinikchiev

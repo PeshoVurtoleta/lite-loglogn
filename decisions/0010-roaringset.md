@@ -209,8 +209,10 @@ pointer-compressed); P-1 documents it, as vEBTree CV7 does.
   torture CONTROL that must read > 0 on the high-key lanes.
 - The `ni.*` lanes and the per-lane TurboFan check stay REPORTED from those R0 logs (C-11);
   torture gates only the `hi.*` controls and prints `tf=UNCHECKED`.
-- Set-op counts >= 2^31 on Node (>= 2^30 pointer-compressed) return boxed (EXPECTED, not
-  measured).
+- Set-op counts >= 2^31 on Node (>= 2^30 pointer-compressed) may box up to one HeapNumber per
+  chunk both sets hold, not one per call (REPORTED, Node v26.8.2, `audit/2026-12-31`, LEDGER #89: about 16 KB per call in
+  Maglev on two sets of all 2^32 keys). The same holds for the counts of `rank` and `select`;
+  `select` keeps its count unboxed in TurboFan code only.
 - `addRange` (C-17, verbatim): "Allocates nothing for bounds < 2^30; a bound >= 2^31 boxes at a
   non-inlined call site (as has)."
 - Torture steps that use keys >= 2^31 run on the TRANSIENT lane only.
@@ -475,3 +477,14 @@ iterator.
 - No new field, and no change to any existing method. Two methods (`forEach`, `_eachIn`) and one
   module function (`throwRFn`) are added.
 - Not built: an unchecked scan, and a stamp plus a throw (LEDGER #87).
+
+## Addendum 2026-12-31 -- three counting loops
+
+History above is unchanged, except the set-op line of the Boxing note, corrected on 2026-12-31 (LEDGER #89).
+
+- Built, unreleased: array x bitmap with no branch per key; a carry-save adder (`csAnd32`) for a
+  32-word group whose words are non-empty in both bitmaps; a 4-key-skip merge (`_mergeArrayArray`)
+  for two arrays when the longer is < 8 x the shorter. `intersects` keeps its early exit and its old
+  paths.
+- No new field, same answers, same errors. No hot body changes.
+- Full record, what was tried and dropped, and the known cost: RESEARCH.md section 30.

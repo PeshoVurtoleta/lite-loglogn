@@ -718,7 +718,8 @@ here is measured. Brief: `ROADMAP.md` section 10 (R1-R3, D-R1 to D-R4).
   same there. Below it the array is smaller; above it the bitmap is.
 - **Set algebra** aligns the two key arrays, then combines containers by type pair (bitmap x
   bitmap is word-wise; array x array uses galloping intersection). A container present in only
-  one operand is copied or dropped, depending on the operation.
+  one operand is copied or dropped, depending on the operation. (This is standard Roaring. This
+  package's own counting loops changed on 2026-12-31: section 30.)
 - **Portable format** (RoaringFormatSpec): a cookie, a header with (key, cardinality - 1) per
   container, an optional offset table, then the containers. Java / C / Go / Rust bitmaps are
   interchangeable through it.
@@ -1836,6 +1837,9 @@ x0.74 [0.73..0.74]; SLOW x2.04-x2.83 ok in every cell, every kernel copy 0 B/op,
 Rule: LEAVE for both functions (each has a cell slower beyond the A/A band). Log: `.handoff/research/layouts/confirm/logs/l1e-q-2026-11-08.{log,json}`.
 The branchless window always walks the whole gallop window, where the branchy one can stop at an equal key.
 
+Note 2026-12-31: the measurement above stands. Since section 30, `_intersectArrayArray` also hands arrays of close sizes to a
+merge in its own method; its gallop path, which this section timed, is unchanged.
+
 Rulings (maintainer, 2026-11-08; PROPOSAL section 7): adopt the branchless `_lb16` (a); ship the offset LUT (b) as a
 second batch only if the real engine shows >= 1.10x over (a) on a mixed-size 4:1 stream, with T = 5 vs 6 decided
 there (a tie or split ships T = 5); (a) alone is a patch (0.6.1), (a) + (b) a minor (0.7.0); leave the set-op
@@ -1921,6 +1925,8 @@ shipped changes, and none of it is a PROPOSAL.
   - Probe only if a consumer times `intersectionSize` on dense containers. Kill rule before the run:
     >= 1.10x at 50% density with no loss beyond the A/A band at 6% density (a bitmap container's floor,
     > 4,096 of 65,536).
+  - Note 2026-12-31: built, section 30. The first half of the rule is met (0.501 x the time at 33,000 keys, about 50%
+    density). The second is not: 1.035 at 4,400 keys (about 7%; band 1.000 to 1.017). Built by the maintainer's ruling.
 - **Out of scope here:** software PEXT / PDEP (book section 7-4) was the S2 question of the closed FusionTree
   spike (16.1, borderline at best).
 - **The Go port's own benchmarks agree with Bitwise.md 12.10.** On its arm64 run, the plain or built-in
@@ -2174,7 +2180,8 @@ formulas were only read.
     each. Control, the old build with 36 chunks: 1.120 and 1.128, slower in 16 of 16.
 - **Pages 170-185: no second lead.** Prefix xor (page 177, exercise 36) turns edges back into a bitmap, but
   `_promoteRunToBitmap` already fills whole words. The branchless merge (page 181) could fit `_intersectArrayArray`,
-  which is cold and already gallops: weak (section 17.5 left that search as it is). The rest is negaFibonacci codes,
+  which is cold and already gallops: weak (section 17.5 left that search as it is; note 2026-12-31: a merge was built for
+  close sizes, section 30). The rest is negaFibonacci codes,
   graphics, CRC, MMIX instructions with no JS counterpart, and exercises 1-18.
 - **StratifiedBitset and vEBTree: nothing to add.** Page 164 only introduces van Emde Boas and defers it to Chapter 8,
   which is not in this volume. Successor and predecessor already use the page 140 formulas plus `clz32`.
@@ -2238,7 +2245,7 @@ TurboFan checked at start and end. Runs: S1 and S2 PRELIMINARY 2026-12-29 23:30Z
 | one array chunk, <= 4,096 keys | 17 | 5 |
 | one small chunk, 64 keys | 11 | 5 |
 | one bitmap chunk | 2,051 | 2,052 |
-| one runs chunk, 2,047 runs | 2,073 | 2,052 |
+| one runs chunk, 2,047 runs | 2,073 | 2,052 (probe); the engine reads 2,053 |
 | 65,536 live SINGLE chunks, direct | 67,585 | 67,586 |
 | 65,024 live SINGLE chunks, paged | 132,098 | 132,082 |
 
@@ -2298,7 +2305,8 @@ TurboFan checked at start and end. Runs: S1 and S2 PRELIMINARY 2026-12-29 23:30Z
 
 Source: the maintainer's Learning session measured carry-save counting (Harley-Seal, Hacker's Delight section 5-1) for lite-o1 `BitSet` and lite-fastbit32
 `FastBit1024` on 2026-12-30; the lite-fastbit32 orchestrator then read this package's loops for the same shape. No source file changed, no probe ran on
-RoaringSet, and the lead is not ruled (only the `rank` kill rule of 28.4 is). Code read: LogLogN.js e324f78b (ac82526). Scripts and logs (gitignored, sibling checkout):
+RoaringSet, and the lead is not ruled (only the `rank` kill rule of 28.4 is). Update 2026-12-31: the intersection half is built
+(section 30); the `rank` half stays a lead. The text of this section is as of 2026-12-30. Code read: LogLogN.js e324f78b (ac82526). Scripts and logs (gitignored, sibling checkout):
 `../LiteFastBit32/.handoff/evidence/carry-save/`. This updates section 19, which was written before `rank` existed and rated the idea WEAK.
 
 ### 28.1 What was measured elsewhere (REPORTED; one host, Apple M4 Pro, Node v26.8.2)
@@ -2318,7 +2326,7 @@ RoaringSet, and the lead is not ruled (only the `rank` kill rule of 28.4 is). Co
 | `_rangeScanN`, bitmap | words a >>> 5 .. b >>> 5, consecutive, masks on the two edge words only | direct for the middle words |
 | `runOptimize`, bitmap run count | all 2,048 words, consecutive, one `popcnt32` of `v & ~((v << 1) \| (prev >>> 31))` each | direct: fixed length, but each word needs the one before it |
 | `_rangeScanR`, bitmap | the same run-start count over all 2,048 words, with the span OR-ed in | direct, same note |
-| `_intersectBitmapBitmap` | per summary word, a walk over the words non-empty in both | directly only where `(sumA & sumB) === -1`: that group is 32 consecutive words |
+| `_intersectBitmapBitmap` | per summary word, a walk over the words non-empty in both (built 2026-12-31: section 30) | directly only where `(sumA & sumB) === -1`: that group is 32 consecutive words |
 | `_intersectRunBitmap` | summary-driven middle words of a run | directly only where the run covers the whole group and its `sumB` word is -1; runs are often short |
 | `_selBmp` | consecutive, but it must stop inside the word that holds the j-th bit | not direct: needs a count per group, then a scan of the last group |
 
@@ -2412,3 +2420,65 @@ addition.
 The `live` form is in the engine (unreleased, for 0.8.0): `forEach` 95 B, `_eachIn` 1,042 B (the
 measured method text), plus `throwRFn` 31 B. The 163 existing functions keep their bytecode (V8
 14.6). Tests: `test/RoaringForEach*.test.js`. Refused form: LEDGER #87.
+
+## 30. Three counting set-op loops (2026-12-31) -- BUILT
+
+Question: can the loops behind `intersectionSize` do less work per key in plain JS, with the same answers and no new field? The
+ideas are scalar loops of CRoaring / jsroaring, rewritten here, plus the carry-save lead of section 28. Probe folder:
+`.handoff/research/lemire-setops/`; build evidence: `.handoff/evidence/isx/`.
+
+### 30.1 What was built
+
+| pair | loop | bytecode, B (V8 14.6, `c2-hold.log`) |
+|---|---|---|
+| array x bitmap | adds the probed bit, no branch per key; `intersects` keeps the old loop | `_intersectArrayBitmap` 85 -> 140 |
+| bitmap x bitmap | a 32-word group whose words are non-empty in both (summary words -1) is counted by `csAnd32`, a carry-save adder | `_intersectBitmapBitmap` 179 -> 237; `csAnd32` 470 (new) |
+| array x array | longer side < 8 x the shorter: `_mergeArrayArray`, no branch on the key order in the per-key step, skips 4 keys at a time; else the gallop as before | `_intersectArrayArray` 302 -> 349; `_mergeArrayArray` 247 (new) |
+
+`intersects` keeps its early exit and its old paths. `unionSize`, `differenceSize` and `symmetricDifferenceSize` use the same
+pass through `intersectionSize`.
+
+### 30.2 Tried and dropped
+
+- The merge as a block inside `_intersectArrayArray`, used when the longer side was < 16 x the shorter. It lost on pairs that
+  stayed on the gallop path or ran near the cut (size ratios 12x to 23x). Logs: `ls1-run4.log`, `ls1-run5.log`.
+- The same merge in its own method, still cut at 16x: still lost at 23x (1.093, `ls1-run6p.log`). So the block's place in the gallop's
+  function is not the cause; the cause is NOT known.
+- The cut at 8x with the merge in its own method is the form built. It was chosen on a plain run (`ls1-run6p.log`, not `--strict`)
+  that showed no loss on arrays (highest 1.011); the longer strict run of 30.4 does show small ones.
+- A merge used only when the shorter side has >= 128 keys and the longer is < 8 x it lost at 128 and 256 keys in run 2
+  (`ls1-run2.log`). Two other forms, a merge without the 4-key skip and a plain three-way merge, lost on skewed sizes and
+  on blocks (`ls1-run3b.log`). Runs 1 and 2 repeated 64 pairs and misled: on fresh pairs (run 3b) the 4-key-skip merge wins at
+  every equal size from 30 keys up (0.56 to 0.67) and loses only at 23x (1.091). Possible reason, not tested: the branch predictor learned the repeated pairs.
+
+### 30.3 Proof (DETERMINISTIC)
+
+Golden replay of 2,000 seeded pairs plus 1,200 array x array pairs, written by the engine before the change:
+0 differences (`c2-golden-ALL.log`). Bytecode
+parity: only the functions of 30.1 differ (`c2-hold.log`; `rank` and `select` changed after that, `d1-hold.log`). Gates: `test/RoaringSetOpsKernels.test.js`,
+`test/RoaringSetOpsAlloc.test.js` (0 B in TurboFan code), and the torture set-op lanes.
+
+### 30.4 Time (REPORTED), cost and limits
+
+One `--strict` run of the final loops (LogLogN.js 51c2ef83; only comments and the version changed after it) against c6c2b287: 2026-12-31, Node v26.8.2, Apple M4 Pro, host QUIET,
+load1 1.94 -> 1.57, 13 rounds, seed 606, 0 wrong counts (`final-timing--strict.log`, `run-606.json`). Numbers are time per chunk
+pair, new / old; two more copies of the old engine give the noise band of a lane. One lane (3,500 x 60,000) was too noisy and is
+left out.
+
+| pair | new / old |
+|---|---|
+| array x array, equal sizes 6 / 30 / 65 / 130 / 250 / 500 / 1,000 / 3,500 | 0.913 / 0.613 / 0.579 / 0.554 / 0.540 / 0.525 / 0.530 / 0.511 |
+| array x array, 3,000 keys in blocks of 16 | 0.580 |
+| array x array, merge near the cut: 3,500 x 1,000 / 3,500 x 450 (7.8x) / 60 x 8 (7.5x) | 0.793 / 0.893 / 0.978 |
+| array x array, gallop: 3,500 x 430 (8.1x) / x 400 (8.75x) / x 280 (12.5x) / x 235 (15x) / x 195 (18x) / x 150 (23x) | 0.904 / 1.029 / 1.021 / 1.056 / 1.082 / 1.035 |
+| array x array, gallop, small sides: 60 x 5 / 60 x 7 (8.6x) / 200 x 20 / 1,000 x 65 | 1.004 / 0.985 / 0.966 / 1.017 |
+| array x bitmap: 20 x 20,000 / 300 x 20,000 / 3,500 x 7,000 / 3,500 x 33,000 | 0.856 / 0.811 / 0.561 / 0.190 |
+| bitmap x bitmap: 4,400 / 5,000 / 8,500 / 15,000 / 33,000 keys each | 1.035 / 1.021 / 0.851 / 0.539 / 0.501 |
+| bitmap x bitmap: 60,000 x 5,000 / 33,000 keys in blocks of 256 | 0.962 / 1.050 |
+
+- Known cost 1: 3,500 keys against 150 to 400 keep the galloping loop and got 2% to 8% slower (8% at 18x). The gallop's
+  text is unchanged; the cause is NOT known.
+- Known cost 2: two bitmaps with chunks of about 5,000 keys: 1.021 here, 1.043 to 1.120 in the earlier runs of 2026-12-31. Few or no
+  summary words are full there. Blocks of 256 keys: 1.050.
+- The maintainer accepted a cost of this size for the bitmap and the array loop before this run (2026-12-31).
+- Not tested: x64, Node 24.

@@ -406,7 +406,8 @@ NaN, negative, >= U, null, string, Symbol, BigInt, boxed Number) touches nothing
 delete -> false, successor / predecessor -> undefined, add -> RangeError `[lite-loglogn]
 key must be an integer in [0, U); got ...`. `-0` aliases key 0. A returned key >= 2^31
 (>= 2^30 on a pointer-compressed engine) may box a HeapNumber when the call is not
-inlined. addRange: In optimized code allocates nothing for bounds < 2^30; a bound >= 2^31 boxes at a non-inlined call site (as has).
+inlined; rank, select and the counting set ops can box more than once per call there (a
+count that large: up to one HeapNumber per live chunk passed, not one per call). addRange: In optimized code allocates nothing for bounds < 2^30; a bound >= 2^31 boxes at a non-inlined call site (as has).
 
 Rank / select: `rank(x)` -> number | undefined is the number of keys < x (x an integer in
 [0, U]; rank(universe) === size). `select(k)` -> number | undefined is the k-th smallest
@@ -415,7 +416,12 @@ undefined; neither throws or writes, and byteLength is unchanged. Both are linea
 counts are cached, so a call reads one count per live chunk below the key (more when
 paged), every bottom-level pyramid word up to the key's chunk, then the chunk itself. That
 is short on an array chunk and up to thousands of reads on a bitmap or runs chunk (worst
-reads: the README). Example, the k-th key and a percentile (p a fraction, below one):
+reads: the README). In optimized code rank / select allocate nothing for arguments and
+results < 2^30; unoptimized code may box. Past 2^31 on Node (>= 2^30 pointer-compressed)
+the argument and the result may box, and the running count may box up to one HeapNumber
+per live chunk passed, not one per call. In TurboFan code select past 2^31 boxes only the
+argument and the result; in Maglev code it boxes about once per live chunk passed, and rank
+boxes less often but more than once (measured figures: the README). Example, the k-th key and a percentile (p a fraction, below one):
 
     s.select(k);                                  // k-th smallest key, or undefined
     s.select(Math.floor(p * s.size));             // the percentile key

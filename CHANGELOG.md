@@ -8,34 +8,55 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 `RoaringSet` gets `rank(x)`, `select(k)`, `symmetricDifferenceSize(other)` and `forEach(fn)`. The range guards of all
 five classes change form, with the same answers: they now also fail closed when `_u` is missing or NaN.
+Three loops behind `RoaringSet.intersectionSize` and its callers are new: same answers, faster on most measured sizes, up
+to 8% slower on some (12% in earlier runs).
 
 ### Added
 
 - **`RoaringSet.rank(x)` / `select(k)`.** `rank(x)` is the number of keys < x (x an integer in
   [0, universe]; `rank(universe) === size`); `select(k)` is the k-th smallest key, 0-based, with
   `select(rank(x)) === x` for every key x. A bad argument returns `undefined`; neither throws nor
-  writes. No new field, `byteLength` unchanged. Both are linear, no counts are cached: one read per
+  writes. `rank(universe)` returns `undefined` when the stored size is not a number in [0, universe]; no public
+  API makes such an instance. No new field, `byteLength` unchanged. Both are linear, no counts are cached: one read per
   live chunk below the key (two when paged), at most 2,048 pyramid words, then the key's chunk (at
   most 17 reads on an array chunk, up to about 2,075 on a bitmap or runs chunk). 0 B per op in
-  optimized code for arguments and results < 2^30; a `rank` argument >= 2^31 at a non-inlined call
-  site, or a result >= 2^31 on Node, may box a HeapNumber (not measured).
+  optimized code for arguments and results < 2^30; unoptimized code may box. Past 2^31 on Node (>= 2^30
+  pointer-compressed, not measured) the argument and the result may box, and the running count may box up to
+  one HeapNumber per live chunk passed, not one per call. `select` of a key past 2^31 costs 32 B per call in
+  TurboFan code (the argument box and the result box, `test/RoaringRankAlloc.test.js`), but about 524 KB per
+  call in Maglev code under natural tier-up at k = 2^32 - 1 on all 2^32 keys (REPORTED, Node v26.8.2, 2026-12-31,
+  `LEDGER.md` #89); `rank` there reads about 16 KB per call in Maglev (same source).
   Why no cache: `LEDGER.md` #85; see the 2026-12-30 addendum of `decisions/0010-roaringset.md`.
 - **`RoaringSet.symmetricDifferenceSize(other)`.** Returns the number of keys in exactly one of the two
   sets, over one intersection pass. Same errors as `intersectionSize` (`TypeError` / `RangeError`);
   nothing is written. 0 B in optimized code for counts < 2^30, the counts being the intersection and the
-  result; a count >= 2^31 can box when a call is not inlined.
+  result; a count >= 2^31 on Node may box up to one HeapNumber per chunk both sets hold, not one per call.
 - **`RoaringSet.forEach(fn)`.** Calls `fn(key, set)` for every key in ascending order; what `fn` returns
   is ignored. `fn` may change the set: the visits are those of the `min()` / `successor()` loop. An error
   thrown by `fn` passes through and the set stays usable. Not a function -> `TypeError` before the first
   call, also on an empty set. Cold, O(size + live chunks). In optimized code allocates nothing itself; a
   key >= 2^31 (>= 2^30 on a pointer-compressed engine) may box when `fn` is not inlined. No new field.
-  Added bytecode (V8 14.6): `forEach` 95 B, `_eachIn` 1,042 B, `throwRFn` 31 B; the 163 existing
-  functions keep theirs.
+  Added bytecode (V8 14.6): `forEach` 95 B, `_eachIn` 1,042 B, `throwRFn` 31 B; this addition
+  changes no existing function's bytecode.
   Why the scan checks its row after every call: `LEDGER.md` #87; see the `forEach` addendum (2026-12-30) of
   `decisions/0010-roaringset.md`.
 
 ### Changed
 
+- **Three counting set-op loops (engine, internal).** Same answers, same errors, no new field. They serve
+  `intersectionSize` and its callers `unionSize`, `differenceSize` and `symmetricDifferenceSize`; `intersects`
+  keeps its early exit and its old paths. Array x bitmap adds the probed bit with no branch per key. Bitmap x
+  bitmap counts a 32-word group whose words are all non-empty in both sets with a carry-save adder (`csAnd32`).
+  Array x array, when the longer side is < 8 x the shorter, runs a merge whose per-key step has no branch on
+  the key order and that skips 4 keys at a time (`_mergeArrayArray`), else the galloping merge as before. 0 B in optimized code
+  (DETERMINISTIC, `test/RoaringSetOpsAlloc.test.js`). Bytecode, V8 14.6: `_intersectArrayBitmap` 85 -> 140 B,
+  `_intersectBitmapBitmap` 179 -> 237 B, `_intersectArrayArray` 302 -> 349 B, new `csAnd32` 470 B and
+  `_mergeArrayArray` 247 B. Time per chunk pair, new / old (REPORTED; 2026-12-31, one run of 13 rounds, Node
+  v26.8.2, Apple M4 Pro, host QUIET, load1 1.94; RESEARCH.md section 30): two arrays of equal size, 30 to 3,500
+  keys, 0.51 to 0.61; array x bitmap 0.19 to 0.86; two bitmaps of 8,500 to 33,000 keys 0.50 to 0.85. Known cost:
+  an array of 3,500 keys against one of 150 to 400 keys, which still gallops, 1.02 to 1.08; two bitmaps of 4,400
+  or 5,000 keys 1.02 to 1.04 (up to 1.12 in earlier runs), of 33,000 keys in blocks of 256 1.05. x64 and Node 24
+  not tested.
 - **Key guard (engine).** The 25 key guards read `!(x <= this._lo) && !(x < this._u)`. The StratifiedBitset
   and RoaringSet `successor` bound checks read `!(i < this._u)` / `!(x + 1 < this._u)` behind their `_lo` test.
   With `_u` missing or NaN they now fail closed. Before, a key above `_lo` passed the guard. No public API
@@ -45,7 +66,7 @@ five classes change form, with the same answers: they now also fail closed when 
 - **Comments** in `LogLogN.js`: the 0 B claim of the XFastTrie cuckoo reseed names its condition ("in
   optimized code"), `_lI32` adds no buffer bytes, and the `rank` bound covers arguments and counts. The allocation
   note of `intersectionSize` / `differenceSize` says that a count >= 2^31 on Node (>= 2^30
-  pointer-compressed) may box when the call is not inlined, not that it returns boxed.
+  pointer-compressed) may box up to one HeapNumber per live chunk passed, not one per call.
 - The byte pins of the StratifiedBitset, XFastTrie and YFastTrie regions are re-cut to the 0.8.0
   development build (sha256 e324f78b...).
 
@@ -64,7 +85,12 @@ five classes change form, with the same answers: they now also fail closed when 
   `_lo` and 54 with `_u` deleted or NaN. On the engine of commit bcf6eb2 exactly the 54 `_u` cells are red.
 - `test/RoaringRank.test.js` (8 tests) has a lane for `rank` / `select` after a page return, a `clear()`
   and a thrown add, and a lane for the `_lo` half of the rank guard. `test/RoaringRankMutants.test.js`
-  has 33 tests.
+  has 37 tests.
+- `test/RoaringRankAlloc.test.js` also gates `select` past 2^31 in TurboFan code (all 2^32 keys, a must-fail
+  control), with `test/helpers/rankBigAllocChild.mjs`.
+- New `test/RoaringSetOpsKernels.test.js` (hand-valued rows, engine mutants and reach builds for the three
+  loops) and `test/RoaringSetOpsAlloc.test.js` (their allocation lanes), with
+  `test/helpers/setOpsAllocChild.mjs`.
 - `test/RoaringSetOps.test.js` grows from 6 to 10 tests.
 - Torture: the R lanes go from 93 to 96, and the per-job kill timer of the RoaringSet torture worker from
   410,000 to 550,000 ms.

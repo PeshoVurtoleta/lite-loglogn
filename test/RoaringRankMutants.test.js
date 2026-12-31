@@ -54,7 +54,20 @@ function buildShape(RS, name) {
     return { s, keys };
 }
 
-/** Corrupted _size / _u / _card on the engine RS: FAIL rows 'C size=<v> select', 'C _u=<v> rank', 'C card <how> select'. */
+/** Every own field of s as one string: typed arrays by their bytes, numbers and the rest by value. */
+function stateOf(s) {
+    return Object.keys(s).map((key) => {
+        const v = s[key];
+        if (ArrayBuffer.isView(v)) return key + ':' + Buffer.from(v.buffer, v.byteOffset, v.byteLength).toString('latin1');
+        return key + ':' + typeof v + ' ' + String(v);
+    }).join('|');
+}
+
+/**
+ * Corrupted _size / _u / _card on the engine RS: FAIL rows 'C size=<v> select', 'C size=<v> rank', 'C _u=<v> rank',
+ * 'C card <how> select'. rank(universe) (PLAN-isx G-21 D-2) hands _size back only if it is a number in
+ * [0, universe], else undefined, and writes nothing in either case.
+ */
 function corrupt(RS) {
     const fails = [];
     const seen = new Set();
@@ -82,6 +95,21 @@ function corrupt(RS) {
                 if (got !== want) row('C size=' + label + ' select', 'shape=' + name + ' select(' + k + ') got ' + got + ' want ' + want);
                 checks++;
             }
+            s._size = size0;
+        }
+        // _size: rank(universe). Expected by hand: universe = 65,536, so a number outside [0, 65536] or a
+        // non-number is undefined; 0 and 65,536 are the two ends and come back as they are; so does the true size.
+        for (const [label, v, want] of [
+            ['NaN', NaN, undefined], ['null', null, undefined], ['undefined', undefined, undefined],
+            ['string', '5', undefined], ['-1', -1, undefined], ['U+1', 65537, undefined], ['2^33', 8589934592, undefined],
+            ['0', 0, 0], ['U', 65536, 65536], ['true', size0, n],
+        ]) {
+            s._size = v;
+            const was = stateOf(s);
+            const got = s.rank(65536);
+            if (got !== want) row('C size=' + label + ' rank', 'shape=' + name + ' rank(65536) got ' + got + ' want ' + want);
+            if (!Object.is(s._size, v) || stateOf(s) !== was) row('C size=' + label + ' rank', 'shape=' + name + ' rank(65536) wrote the set');
+            checks++;
             s._size = size0;
         }
         // _u: rank's guard fails closed; no x past _lo passes a NaN / undefined universe
@@ -200,6 +228,9 @@ if (isMainThread) {
     const CLEAN = urlOf(SRC);
     const count = (a) => SRC.split(a).length - 1;
 
+    // the return of rank's refused-x line
+    const RANK_U = "return x === this._u && typeof s === 'number' && s >= 0 && s <= x ? s : undefined;";
+
     // [id, anchor, replacement, path (a worker lane, 'corrupt' or 'dense'), killing row]
     const ROWS = [
         ['rank card without + 1', 'n += card[this._mi((p << 5) | (31 - Math.clz32(v & -v)))] + 1;',
@@ -210,20 +241,19 @@ if (isMainThread) {
         ['i <= w', 'for (let i = 0; i < w; i++) n += popcnt32', 'for (let i = 0; i <= w; i++) n += popcnt32',
             'A-1', 'A-1 bitmap-32768 rank'],
         ['lo - s + 1', 'if (s < lo) n += lo - s;', 'if (s < lo) n += lo - s + 1;', 'A-1', 'A-1 runs-2047 rank'],
-        ['rank(U) undefined', 'return x === this._u ? this._size : undefined;', 'return undefined;',
+        ['rank(U) undefined', RANK_U, 'return undefined;',
             'A-3', 'A-3 U=65536 empty rank(U)'],
-        ['!(x < this._u) -> false', '(!(x <= this._lo) && !(x < this._u))) return x === this._u ?',
-            '(!(x <= this._lo) && false)) return x === this._u ?', 'A-4', 'A-4 U=100003 3 keys rank U+1'],
+        ['!(x < this._u) -> false', '(!(x <= this._lo) && !(x < this._u))) {',
+            '(!(x <= this._lo) && false)) {', 'A-4', 'A-4 U=100003 3 keys rank U+1'],
         ['r <= n', 'if (r < n) {', 'if (r <= n) {', 'A-2', 'A-2 direct static select'],
         ['>>> 0 dropped', 'return lo < 0 ? undefined : ((c << 16) | lo) >>> 0;',
             'return lo < 0 ? undefined : ((c << 16) | lo);', 'A-3', 'A-3 U=4294967296 full select'],
         ['swar & 15 -> & 7', 't = (c >>> s) & 15;', 't = (c >>> s) & 7;', 'dense', 'B-dense select'],
         ['k >= _size', '!(k < this._size)) return undefined;', 'k >= this._size) return undefined;',
             'corrupt', 'C size=NaN select'],
-        ['write on a refused x', 'return x === this._u ? this._size : undefined;',
-            'return x === this._u ? this._size : void (this._size++);', 'A-4', 'A-4 U=1 {0} rank NaN state'],
-        ['rank x >= _u', '(!(x <= this._lo) && !(x < this._u))) return x === this._u ?',
-            '(!(x <= this._lo) && x >= this._u)) return x === this._u ?', 'corrupt', 'C _u=NaN rank'],
+        ['write on a refused x', '? s : undefined;', '? s : void (this._size++);', 'A-4', 'A-4 U=1 {0} rank NaN state'],
+        ['rank x >= _u', '(!(x <= this._lo) && !(x < this._u))) {',
+            '(!(x <= this._lo) && x >= this._u)) {', 'corrupt', 'C _u=NaN rank'],
         ['write on a valid rank', 'const pc = c >>> 5;', 'const pc = c >>> 5; this._cMax[0]++;', 'A-6', 'A-5 SINGLE writes'],
         ['page return keeps the directory entry', 'this._dir[d] = 0;\n        this._pageZero(pg);',
             'this._pageZero(pg);', 'A-11', 'A-11 page return rank'],
@@ -232,10 +262,15 @@ if (isMainThread) {
         ['top bit set before the page is acquired', 'if (this._pSh !== 0) m = this._pageAcquire(c);\n        this._kind[m] = 7;',
             'this._topSet(c);\n        if (this._pSh !== 0) m = this._pageAcquire(c);\n        this._kind[m] = 7;',
             'A-11', 'A-11 thrown add rank'],
-        ['rank x > _lo', '(!(x <= this._lo) && !(x < this._u))) return x === this._u ?',
-            '(x > this._lo && !(x < this._u))) return x === this._u ?', 'A-12', 'A-12 _lo rank'],
-        ['rank _lo half dropped', '(!(x <= this._lo) && !(x < this._u))) return x === this._u ?',
-            '(!(x < this._u))) return x === this._u ?', 'A-12', 'A-12 _u rank'],
+        ['rank x > _lo', '(!(x <= this._lo) && !(x < this._u))) {',
+            '(x > this._lo && !(x < this._u))) {', 'A-12', 'A-12 _lo rank'],
+        // D-2: what rank(universe) asks of _size. Each killer is a corrupt value that the named part refuses.
+        ['rank(U) typeof check dropped', "typeof s === 'number' && ", '', 'corrupt', 'C size=null rank'],
+        ['rank(U) s >= 0 dropped', 's >= 0 && ', '', 'corrupt', 'C size=-1 rank'],
+        ['rank(U) s <= x dropped', ' && s <= x ? s', ' ? s', 'corrupt', 'C size=U+1 rank'],
+        ['rank(U) _size check dropped', RANK_U, 'return x === this._u ? s : undefined;', 'corrupt', 'C size=NaN rank'],
+        ['rank _lo half dropped', '(!(x <= this._lo) && !(x < this._u))) {',
+            '(!(x < this._u))) {', 'A-12', 'A-12 _u rank'],
     ];
     // [id, anchor, replacement, hang path]
     const HANG_ROWS = [
@@ -263,12 +298,12 @@ if (isMainThread) {
         ? startOwnJob(r[3], urlOf(SRC.replace(r[1], () => r[2])), HANG_MS)
         : null));
 
-    test('every anchor occurs exactly once in ../LogLogN.js; 20 row mutants and 3 hang mutants, ids unique', () => {
+    test('every anchor occurs exactly once in ../LogLogN.js; 24 row mutants and 3 hang mutants, ids unique', () => {
         const all = [...ROWS, ...HANG_ROWS];
         assert.deepEqual(all.filter((r) => count(r[1]) !== 1).map((r) => r[0] + ' count ' + count(r[1])), []);
         assert.deepEqual(all.filter((r) => r[1] === r[2]).map((r) => r[0]), []);
         assert.equal(new Set(all.map((r) => r[0])).size, all.length);
-        assert.equal(ROWS.length, 20);
+        assert.equal(ROWS.length, 24);
         assert.equal(HANG_ROWS.length, 3);
     });
 
@@ -278,8 +313,8 @@ if (isMainThread) {
             assert.deepEqual(r.fails, [], r.fails.join('\n'));
             assert.equal(r.kill, null);
             // corrupt: 5 shapes x ((4 _size + 4 _card values) x the k list, at least 10 k each,
-            // + 2 _u values x 3 x); dense: 65,536 - 66 keys
-            if (path === 'corrupt') assert.ok(r.checks >= 400, 'checks ' + r.checks);
+            // + 2 _u values x 3 x + 10 _size values at rank(universe)) >= 480; dense: 65,536 - 66 keys
+            if (path === 'corrupt') assert.ok(r.checks >= 480, 'checks ' + r.checks);
             if (path === 'dense') assert.equal(r.checks, 65470);
         });
     }

@@ -6,7 +6,14 @@
  * windowGrowth of benchmark/Dimensions.mjs (imported). Window 0 is dropped, >= 4 of the other 8 must be valid,
  * excess = min(lane windows) - min(empty-lane windows) and must be < 1,024 B. Every body of a lane must carry
  * TurboFan bit 32 before and after the windows; anything missing is "no verdict", which is a FAIL.
- * Results >= 2^31 are not asserted.
+ * The A-8 lanes keep keys and results below 2^30.
+ *
+ * Results >= 2^31 (PLAN-isx G-21 D-1): one lane, select(2^32 - 1) on a set of all 2^32 keys, in the child
+ * test/helpers/rankBigAllocChild.mjs under natural tier-up (nothing forced or prevented), select verified in
+ * TurboFan before and after. Limit 64 B per call; nominal 32 (the argument and the result, one 16 B HeapNumber
+ * each). Must-fail control: the same text with the old line `let r = k;` boxes the count once per chunk while it
+ * stays >= 2^31: by hand 32,767 boxes x 16 B = 524,272 B per call, plus the 32 B of the lane (the argument and the
+ * result). rank and the set operations past 2^31 are not asserted.
  *
  * Controls: HOLD[1] = s.rank(x) + 0.5 boxes one 16 B HeapNumber per op, so by hand 16 x 4,096 = 65,536 B and
  * 16 x 16,384 = 262,144 B (+-16 B). Three lanes with optimization prevented must end as "no verdict".
@@ -29,13 +36,16 @@ const LIMIT = 1024;
 const OPS = [4096, 16384];
 const RANK_BODIES = ['step', 'rank', '_rankIn', '_mi', '_lb16', '_lbArr', '_lbRun', 'popcnt32'];
 const SELECT_BODIES = ['step', 'select', '_selIn', '_selBmp', '_mi'];
+const BIG_CHILD = 'test/helpers/rankBigAllocChild.mjs';
+const BIG_LIMIT = 64; // B per call
+const BIG_OPS = [8, 32];
 const KINDS = ['array', 'bitmap', 'full', 'runs', 'single', 'small', 'smallRuns'];
 
-function spawnChild(mode) {
+function spawnChild(mode, child = CHILD) {
     const env = { ...process.env };
     delete env.NODE_OPTIONS;
     delete env.NODE_V8_COVERAGE;
-    const r = spawnSync(process.execPath, [...FLAGS, CHILD, mode], {
+    const r = spawnSync(process.execPath, [...FLAGS, child, mode], {
         cwd: ROOT, env, encoding: 'utf8', timeout: CHILD_MS, killSignal: 'SIGKILL', maxBuffer: 1 << 24,
     });
     return {
@@ -165,6 +175,71 @@ test('A-8 judge on hand-written output: timeout, a missing line, a missing statu
         'no verdict: ops 4096 valid windows empty 0 lane 0', 'no verdict: ops 16384 valid windows empty 0 lane 0',
     ]);
     assert.deepStrictEqual(got.excess, []);
+});
+
+/** { problems, perCall: [bytes per call at each ops], r } for one big-select child run. */
+function judgeBig(run) {
+    const perCall = [];
+    if (run.timedOut) return { problems: ['no verdict: timeout'], perCall, r: null };
+    if (run.signal !== null || run.status !== 0) {
+        return { problems: ['no verdict: exit ' + run.status + ' ' + run.signal + '\n' + run.stderr.slice(-2000)], perCall, r: null };
+    }
+    const r = lineOf(run, 'REPORT');
+    if (r === null) return { problems: ['no verdict: no REPORT line'], perCall, r };
+    const problems = [];
+    const [sTf, sMg, sIn] = Array.isArray(r.self) ? r.self : [];
+    if (!(Number.isInteger(sTf) && Number.isInteger(sMg) && Number.isInteger(sIn) &&
+        (sTf & TF_BIT) !== 0 && (sMg & TF_BIT) === 0 && (sIn & TF_BIT) === 0)) {
+        problems.push('no verdict: bit 32 self-check ' + JSON.stringify(r.self));
+    }
+    for (const when of ['before', 'after']) {
+        const st = r[when] ? r[when].select : undefined;
+        if (!Number.isInteger(st)) problems.push('no verdict: no status ' + when + ' select');
+        else if ((st & TF_BIT) === 0) problems.push('no verdict: not TurboFan ' + when + ' select status ' + st);
+    }
+    // by hand: every key 0 .. 2^32 - 1 is in the set
+    if (r.size !== 4294967296) problems.push('size ' + r.size + ' want 4294967296');
+    if (r.answer !== 4294967295) problems.push('select(2^32 - 1) ' + r.answer + ' want 4294967295');
+    for (const ops of BIG_OPS) {
+        const p = Array.isArray(r.points) ? r.points.find((q) => q.ops === ops) : undefined;
+        const base = read(p && p.base);
+        const lane = read(p && p.run);
+        if (base.valid < 4 || lane.valid < 4) {
+            problems.push('no verdict: ops ' + ops + ' valid windows empty ' + base.valid + ' lane ' + lane.valid);
+            continue;
+        }
+        perCall.push((lane.min - base.min) / ops);
+    }
+    return { problems, perCall, r };
+}
+
+const bigNote = (j) => (j.r === null ? '' : 'v8 ' + j.r.v8 + ' status before ' + JSON.stringify(j.r.before) +
+    ' after ' + JSON.stringify(j.r.after) + ' extra rounds ' + j.r.rounds + ' | ') +
+    'B per call at ' + BIG_OPS.join(' / ') + ' ops: ' + j.perCall.join(' / ');
+
+test('D-1: select(2^32 - 1) on all 2^32 keys, TurboFan by natural tier-up: <= 64 B per call', (t) => {
+    const run = spawnChild('big-select', BIG_CHILD);
+    const j = judgeBig(run);
+    t.diagnostic(bigNote(j));
+    const why = bigNote(j) + '\n' + j.problems.join('\n') + '\n' + run.stdout.slice(-3000);
+    assert.deepStrictEqual(j.problems, [], why);
+    assert.equal(j.perCall.length, 2, why);
+    for (const b of j.perCall) assert.ok(b <= BIG_LIMIT, 'allocates ' + b + ' B per call, limit ' + BIG_LIMIT + '\n' + why);
+});
+
+test('D-1 must-fail: with the old line `let r = k;` the same harness reads far above the limit', (t) => {
+    const run = spawnChild('control-big-select', BIG_CHILD);
+    const j = judgeBig(run);
+    t.diagnostic(bigNote(j));
+    const why = bigNote(j) + '\n' + j.problems.join('\n') + '\n' + run.stdout.slice(-3000);
+    assert.deepStrictEqual(j.problems, [], why);
+    assert.equal(j.perCall.length, 2, why);
+    // 8,192 B = 128 x the limit; nominal 524,304 B (heading comment)
+    for (const b of j.perCall) {
+        assert.ok(b >= 8192, 'CONTROL READS LOW: the old line `let r = k;` reads ' + b + ' B per call (nominal 524,304). ' +
+            'This V8 does not box the count in that build, so the D-1 lane above has no proven teeth here; its ' +
+            'green is not evidence. Re-measure on this Node version.\n' + why);
+    }
 });
 
 test('A-10: 1,024 cycles of construct / 70 adds / rank / select leave nothing retained', (t) => {

@@ -2071,6 +2071,30 @@ function throwRFn(fn) {
 }
 
 /**
+ * Cold. Popcount of uA[i + j] & uB[k + j] over one 32-word group (j = 0..31), <= 1,024: a carry-save adder tree of
+ * 8 words per step, one popcnt32 per step plus three at the end.
+ * @param {Uint32Array} uA
+ * @param {number} i first word of the group in uA
+ * @param {Uint32Array} uB
+ * @param {number} k first word of the group in uB
+ * @returns {number}
+ */
+function csAnd32(uA, i, uB, k) {
+    let n8 = 0, ones = 0, twos = 0, fours = 0, u = 0, b = 0, c = 0, tA = 0, tB = 0, fA = 0, fB = 0, e8 = 0;
+    for (const e = i + 32; i < e; i += 8, k += 8) {
+        b = uA[i] & uB[k]; c = uA[i + 1] & uB[k + 1]; u = ones ^ b; tA = (ones & b) | (u & c); ones = u ^ c;
+        b = uA[i + 2] & uB[k + 2]; c = uA[i + 3] & uB[k + 3]; u = ones ^ b; tB = (ones & b) | (u & c); ones = u ^ c;
+        u = twos ^ tA; fA = (twos & tA) | (u & tB); twos = u ^ tB;
+        b = uA[i + 4] & uB[k + 4]; c = uA[i + 5] & uB[k + 5]; u = ones ^ b; tA = (ones & b) | (u & c); ones = u ^ c;
+        b = uA[i + 6] & uB[k + 6]; c = uA[i + 7] & uB[k + 7]; u = ones ^ b; tB = (ones & b) | (u & c); ones = u ^ c;
+        u = twos ^ tA; fB = (twos & tA) | (u & tB); twos = u ^ tB;
+        u = fours ^ fA; e8 = (fours & fA) | (u & fB); fours = u ^ fB;
+        n8 += popcnt32(e8);
+    }
+    return n8 * 8 + popcnt32(fours) * 4 + popcnt32(twos) * 2 + popcnt32(ones);
+}
+
+/**
  * RoaringSet -- a compressed ordered set over a FIXED universe [0, U),
  * 1 <= U <= 2^32, Roaring-style: the key space splits into 2^16-key chunks,
  * each held in the container kind that fits its keys (kind ids in `_kind`):
@@ -3521,14 +3545,18 @@ export class RoaringSet {
      * [0, universe]; rank(universe) === size; -0 acts as 0. A bad x (not a number, not an integer, out of range)
      * returns undefined. Never throws, never writes. Cost: for the chunks below x, one read per live chunk (two when
      * paged) plus one per 32 chunks (at most 2,048); inside x's own chunk at most about 17 reads (array) or 2,075
-     * (bitmap, runs). In optimized code allocates nothing for arguments and counts < 2^30; a count >= 2^31 on Node
-     * (>= 2^30 pointer-compressed) may box.
+     * (bitmap, runs). In optimized code allocates nothing for arguments and counts < 2^30. An argument >= 2^31 on Node
+     * (>= 2^30 pointer-compressed) may box; a count that large may box up to one HeapNumber per live chunk passed, not
+     * one per call.
      * @param {number} x
      * @returns {number|undefined}
      */
     rank(x) {
         if (typeof x !== 'number') return undefined;
-        if ((x >>> 0) !== x || (!(x <= this._lo) && !(x < this._u))) return x === this._u ? this._size : undefined;
+        if ((x >>> 0) !== x || (!(x <= this._lo) && !(x < this._u))) {
+            const s = this._size;
+            return x === this._u && typeof s === 'number' && s >= 0 && s <= x ? s : undefined;
+        }
         const c = x >>> 16;
         const pc = c >>> 5;
         const t = this._top;
@@ -3584,8 +3612,9 @@ export class RoaringSet {
      * k outside [0, size), or not an integer: undefined; -0 acts as 0. Never throws, never writes. Cost: one read per
      * live chunk up to the key's (two when paged) plus one per 32 chunks (at most 2,048); inside the key's chunk
      * three reads (array), or a walk over at most 2,048 bitmap words or the live runs. In optimized code allocates
-     * nothing for keys < 2^30; a returned key >= 2^31 on Node (>= 2^30 pointer-compressed) may box, as successor's
-     * does.
+     * nothing for arguments and keys < 2^30. An argument or a returned key >= 2^31 on Node (>= 2^30
+     * pointer-compressed) may box; in Maglev code the count still to skip may box too, up to one HeapNumber per live
+     * chunk passed.
      * @param {number} k
      * @returns {number|undefined}
      */
@@ -3593,7 +3622,7 @@ export class RoaringSet {
         if (typeof k !== 'number' || (k >>> 0) !== k || !(k < this._size)) return undefined;
         const t = this._top;
         const card = this._card;
-        let r = k;
+        let r = +k; // the + keeps the count unboxed in TurboFan code: without it a count >= 2^31 boxes once per chunk there
         for (let p = 0; p < 2048; p++) { // every level-0 word of _top, <= 32 bits each
             for (let v = t[p] | 0; v !== 0; v &= v - 1) {
                 const c = (p << 5) | (31 - Math.clz32(v & -v));
@@ -3703,7 +3732,8 @@ export class RoaringSet {
     /**
      * Cold, O(chunks both sets hold). |this AND other|. Same `other` contract as intersects(). Neither set
      * changes. In optimized code allocates nothing for counts < 2^30; a count >= 2^31 on Node (>= 2^30
-     * pointer-compressed) may box as a HeapNumber when the call is not inlined.
+     * pointer-compressed) may box up to one HeapNumber per live chunk passed (a chunk both sets hold), not one per
+     * call.
      * @param {RoaringSet} other
      * @returns {number}
      */
@@ -3853,9 +3883,35 @@ export class RoaringSet {
         return r < nRuns && u16[base + (r << 1)] <= lo ? 1 : 0;
     }
 
-    /** Cold. Sorted array x sorted array (uA / uB, lenA / lenB keys at baseA / baseB): galloping merge. */
+    /**
+     * Cold. |sorted array AND sorted array| (uA / uB, lenA / lenB keys at baseA / baseB): a merge. The
+     * per-key step has no branch on the key order; 4 keys of one side that are all below the other side's next key are
+     * skipped at once (one compare per side and group).
+     */
+    _mergeArrayArray(baseA, lenA, baseB, lenB, uA, uB) {
+        const endA = baseA + lenA, endB = baseB + lenB;
+        let i = baseA, j = baseB, n = 0;
+        while (i < endA && j < endB) {
+            if (i + 4 <= endA && uA[i + 3] < uB[j]) { i += 4; continue; }
+            if (j + 4 <= endB && uB[j + 3] < uA[i]) { j += 4; continue; }
+            let s = endA - i < endB - j ? endA - i : endB - j;
+            if (s > 4) s = 4;
+            for (; s > 0; s--) {
+                const d = uA[i] - uB[j];
+                const p = (d - 1) >>> 31, q = (~d) >>> 31;
+                i += p; j += q; n += p + q - 1;
+            }
+        }
+        return n;
+    }
+
+    /**
+     * Cold. Sorted array x sorted array (uA / uB, lenA / lenB keys at baseA / baseB). _mergeArrayArray when the longer
+     * side is < 8 x the shorter and not stopAtOne; else the galloping merge.
+     */
     _intersectArrayArray(baseA, lenA, baseB, lenB, stopAtOne, uA, uB) {
         if (lenA > lenB) return this._intersectArrayArray(baseB, lenB, baseA, lenA, stopAtOne, uB, uA);
+        if (!stopAtOne && lenB < lenA * 8) return this._mergeArrayArray(baseA, lenA, baseB, lenB, uA, uB);
         let count = 0;
         let idxB = 0;
         for (let i = 0; i < lenA; i++) {
@@ -3894,18 +3950,25 @@ export class RoaringSet {
         return count;
     }
 
-    /** Cold. Sorted array x bitmap (slotB of uB = _lU32): one bit probe per array key. */
+    /**
+     * Cold. Sorted array x bitmap (slotB of uB = _lU32): one bit probe per array key, with no branch per key
+     * unless stopAtOne.
+     */
     _intersectArrayBitmap(baseA, lenA, slotB, stopAtOne, uA, uB) {
         const bBase = slotB << 11;
-        let count = 0;
+        if (!stopAtOne) {
+            let count = 0;
+            for (let i = 0; i < lenA; i++) {
+                const lo = uA[baseA + i];
+                count += (uB[bBase + (lo >>> 5)] >>> (lo & 31)) & 1;
+            }
+            return count;
+        }
         for (let i = 0; i < lenA; i++) {
             const lo = uA[baseA + i];
-            if ((uB[bBase + (lo >>> 5)] & (1 << (lo & 31))) !== 0) {
-                if (stopAtOne) return 1;
-                count++;
-            }
+            if ((uB[bBase + (lo >>> 5)] & (1 << (lo & 31))) !== 0) return 1;
         }
-        return count;
+        return 0;
     }
 
     /** Cold. Sorted array x runs ((start, len - 1) pairs at baseB of uB): galloping run cursor. */
@@ -4032,7 +4095,10 @@ export class RoaringSet {
         return count;
     }
 
-    /** Cold. Bitmap x bitmap: AND of the two summaries picks the words both sides hold. */
+    /**
+     * Cold. Bitmap x bitmap: AND of the two summaries picks the words both sides hold. A summary word that is full
+     * in both sets is a 32-word group, counted by csAnd32 (unless stopAtOne).
+     */
     _intersectBitmapBitmap(slotA, slotB, stopAtOne, uA, uB, sumA, sumB) {
         const bA = slotA << 11;
         const bB = slotB << 11;
@@ -4040,7 +4106,12 @@ export class RoaringSet {
         const sB = slotB * 66;
         let count = 0;
         for (let s1 = 0; s1 < 64; s1++) {
-            for (let m = sumA[sA + s1] & sumB[sB + s1]; m !== 0; m &= m - 1) {
+            const full = sumA[sA + s1] & sumB[sB + s1];
+            if (full === -1 && !stopAtOne) {
+                count += csAnd32(uA, bA + (s1 << 5), uB, bB + (s1 << 5));
+                continue;
+            }
+            for (let m = full; m !== 0; m &= m - 1) {
                 const i = (s1 << 5) | (31 - Math.clz32(m & -m));
                 const w = uA[bA + i] & uB[bB + i];
                 if (w !== 0) {

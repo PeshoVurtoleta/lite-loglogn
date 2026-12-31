@@ -372,7 +372,8 @@ StratifiedBitset (v0.2.0)  <-- headline; brings up witness (both sweeps) + tortu
                  rank / select first, keys < x, undefined on bad arguments; buildRank() waits for a consumer;
                  0.8.0 = rank / select, symmetricDifferenceSize, forEach;
                  rank / select are BUILT, unreleased;
-                 symmetricDifferenceSize is BUILT, unreleased)
+                 symmetricDifferenceSize is BUILT, unreleased;
+                 forEach is BUILT, unreleased)
                  |
                  v
               Tier 2 (EliasFano, RoaringSet, FusionTree, IntUniverseMap, SegmentedU -- one per session)
@@ -1413,7 +1414,7 @@ Output: the best-version draft, plus a decision sheet for the maintainer handsha
   a readonly `paged`. Q-3 `addRange(lo, hi)` half-open, fail-closed (precount, RangeError before any write).
   Q-4 positional (universe, maxSmall = 1024, maxLarge = 256, maxPages = all, pageBits = 8), universe required in
   [1, 2^32], no KNOBS. Q-5 R1 has no iterator / rank / select; `dump()` ships; R2: buildRank + rank / select,
-  successorInto, vb2 size classes, deleteRange, forEach.
+  successorInto, vb2 size classes, deleteRange, forEach. (AMENDED 2026-12-30: forEach BUILT, unreleased, for 0.8.0)
 - Planners done (2026-11-04): 7 group plans and one SPEC (`.handoff/archive/0.6.0/SPEC-roaringset.md`, CURRENT C-1..C-20).
   `_q` is dropped, so every byteLength is 24 B lower than the drafts' (2^32 default 3,036,180 B). runOptimize lands
   with the engine core; the paged hooks land with it too, so paging leaves the hot bodies byte-identical. Timing is

@@ -21,7 +21,9 @@ import { windowGrowth } from '../benchmark/Dimensions.mjs';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const CHILD = 'test/helpers/rankAllocChild.mjs';
 const CHILD_MS = 180000;
-const FLAGS = ['--expose-gc', '--allow-natives-syntax', '--no-concurrent-recompilation'];
+// semi-space pinned: a window that scavenges wraps, so a real allocation could read under LIMIT
+const FLAGS = ['--expose-gc', '--allow-natives-syntax', '--no-concurrent-recompilation',
+    '--min-semi-space-size=64', '--max-semi-space-size=64'];
 const TF_BIT = 32;
 const LIMIT = 1024;
 const OPS = [4096, 16384];

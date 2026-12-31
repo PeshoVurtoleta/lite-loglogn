@@ -67,7 +67,7 @@ START -- what do you need on a BOUNDED integer universe?
 | Fastest query, sparse set in a huge universe, space and update cost accepted | XFastTrie | O(log log U) query; O(w) update | O(n*w), preallocated at a FIXED capacity | 0.3.0 |
 | O(log log U) query at O(n) space | YFastTrie | O(log log U) query; update O(log log U) probes + at most 2w-1 word moves, split / merge / borrow amortized | O(n), preallocated at a FIXED capacity | 0.4.0 |
 | Classic worst-case, compact universe | vEBTree | O(log log U) worst-case | O(U) | 0.5.0 |
-| Clustered or sparse keys in up to 2^32, space fixed by pools | RoaringSet | chunk table + one container search per op (counted, ADR 0010); min / max O(1) reads; rank / select linear | fixed by the constructor arguments (exact `byteLength`) | 0.6.0 |
+| Clustered or sparse keys in up to 2^32, space fixed by pools | RoaringSet | chunk table + one container search per op (counted, ADR 0010); min / max O(1) reads; rank / select / forEach linear | fixed by the constructor arguments (exact `byteLength`) | 0.6.0 |
 
 ---
 
@@ -266,6 +266,11 @@ START -- what do you need on a BOUNDED integer universe?
       const k = s.select(Math.floor(p * s.size));    // percentile key, 0 <= p < 1
       s.select(s.rank(k)) === k;                     // true
 
+- Visit every key in ascending order: `forEach(fn)` calls `fn(key, set)`. `fn` may
+  change the set; the walk visits what the `min()` / `successor` loop would
+  (DETERMINISTIC, `test/RoaringForEach.test.js`). To stop early or to start at a key,
+  use the loop.
+
 ### Avoid it
 
 - A dense small universe, or when you need a proven O(log log U) bound: that is
@@ -277,7 +282,8 @@ START -- what do you need on a BOUNDED integer universe?
   default pools alone cost 2,323,786 B at U = 2^32.
 - Speed on `has` / `add` / `delete`: in the one witness:roar run (REPORTED, below) they
   were slower than StratifiedBitset in the digest columns.
-- `forEach`, an iterator: not shipped; walk with `successor`.
+- An iterator: not shipped; use `forEach`, or walk with `successor` to stop early or to
+  start at a key.
 - Rank / select called in a loop, on big bitmaps or on many chunks: both are linear (no
   counts are cached).
 
@@ -286,7 +292,15 @@ START -- what do you need on a BOUNDED integer universe?
 - Contract and space (DETERMINISTIC): `npm test` (`RoaringSet`, `RoaringFuzz`,
   `RoaringMutants`, `RoaringSetOps`, `RoaringRange`, `RoaringPagedSpace`,
   `RoaringCount`, `RoaringBytecode`, `DocSync`); `new RoaringSet(U, ...).byteLength`.
-- Zero-GC (DETERMINISTIC): `npm run torture` (the R section).
+- Zero-GC (DETERMINISTIC): `npm run torture` (the R section); `forEach` has no torture
+  lane, it is gated by `test/RoaringForEachAlloc.test.js` in `npm test`.
+- `forEach` against the `successor` loop (REPORTED, research builds): 0.09 to 0.75 x the
+  time of the loop with one callback, 0.35 to 1.19 x with six different ones. With six,
+  bitmaps, a full chunk and one-key chunks gain nothing or lose: 1.00 to 1.19 x. Lower is
+  faster; the callback is one addition and never writes. Apple M4 Pro, Node v26.8.2,
+  K = 11, 3 compilations, 2026-12-30, two runs (run 1 QUIET, run 2 PRELIMINARY). The
+  array rows come from run 1 only. The one-key rows (0.75 and 1.19) come from run 2 only:
+  the build of run 1 had no direct exit for one-key chunks.
 - Speed (REPORTED, release-time, quiet host): `npm run witness:roar` vs StratifiedBitset;
   1 run on 2026-11-06 (Apple M4 Pro, Node v26.8.2, QUIET, load1 2.53 -> 2.92, 144 of
   147 cells conclusive). Digest ratios (lower median over conclusive cells, > 1 =

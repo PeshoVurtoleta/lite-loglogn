@@ -9,7 +9,7 @@ cleared.*
 Numbering note: entries are numbered once, in section order (A #1-#16, B #17-#29, C #30-#39, D
 #40-#46, #54); #55 is at the end of section A; #47-#51 are the 2026-11-06 pre-release audit (end of
 section B); #52 and #53 are in section C (after #39). #56 and #57 are at the end of section B (after #51); #58 is at the end of
-section C (after #53). #59 is at the end of section A (after #55); #60 at the end of section B (after #57); #61 and #62 at the end of section C (after #58). #65 and #66 are at the end of section B (after #60, under "Pre-release audit 2026-12-07"); #67 at the end of section C (after #62); #68 at the end of section D (after #54); #69 at the end of section C (after #67). #63 and #64 are the audit fix burst's batch b (both section B, placed after #66). #70, #71 and #72 are at the end of section D (after #68). #73 is at the end of section C (after #69). #74 and #76 are at the end of section D (after #72, in that order); #75 is at the end of section C (after #73). #77-#80 are the 2026-12-26 pre-release audit (end of section B, after #64, under its own heading). #81 is at the end of section D (after #76). #82 and #83 are the 2026-12-27 scoped audit (end of section B, after #80, under its own heading). #84 is at the end of section C (after #75). #85 is at the end of section A (after #59). #86 is at the end of section D (after #81). A new entry takes the next free number (#87 on) and is placed at the end of its
+section C (after #53). #59 is at the end of section A (after #55); #60 at the end of section B (after #57); #61 and #62 at the end of section C (after #58). #65 and #66 are at the end of section B (after #60, under "Pre-release audit 2026-12-07"); #67 at the end of section C (after #62); #68 at the end of section D (after #54); #69 at the end of section C (after #67). #63 and #64 are the audit fix burst's batch b (both section B, placed after #66). #70, #71 and #72 are at the end of section D (after #68). #73 is at the end of section C (after #69). #74 and #76 are at the end of section D (after #72, in that order); #75 is at the end of section C (after #73). #77-#80 are the 2026-12-26 pre-release audit (end of section B, after #64, under its own heading). #81 is at the end of section D (after #76). #82 and #83 are the 2026-12-27 scoped audit (end of section B, after #80, under its own heading). #84 is at the end of section C (after #75). #85 is at the end of section A (after #59). #86 is at the end of section D (after #81). #87 is at the end of section A (after #85). #88 is at the end of section C (after #84). A new entry takes the next free number (#89 on) and is placed at the end of its
 section; existing numbers never move. Commit ids are as on `main` after the maintainer's
 message rewrites (see #42); a pre-rewrite id appears only in #42, as the id that moved
 (a57c46f, f480ab4, 5601706 are not on main). `.handoff/` is gitignored: its paths resolve in
@@ -28,14 +28,14 @@ vEB PLAN A9, vEB PLAN C-19).
 1. **A gate fails open until a control proves it closed.** Every checker row needs a control
    that fails on that row alone; an unknown kind, a NaN, a write undone before the compare, a
    crashed or timed-out mutant is a FAIL, never a pass. An exemption outlives the line it
-   excused unless a must-fail deletes it with that line. *(#22, #23, #24, #25, #26, #28, #49, #60, #61, #63, #64, #70, #71, #72, #75, #77, #79, #80, #81, #82, #83, #84, #85, #86)*
+   excused unless a must-fail deletes it with that line. *(#22, #23, #24, #25, #26, #28, #49, #60, #61, #63, #64, #70, #71, #72, #75, #77, #79, #80, #81, #82, #83, #84, #85, #86, #87, #88)*
 2. **An expected value never comes from the thing it checks.** Not from the code or list under
    test, not from a constant, not from one PRNG stream that also draws the ops. *(#27, #46, #70, #83)*
 3. **Bytes in a hot body are the budget.** A dead exit, an inline `instanceof`, an early reject
    or a size-class promote costs bytecode the inliner counts; every hot body is pinned and
    every shrink is re-counted. *(#3, #5, #11, #35, #63)*
 4. **No hot-path tax for a cold benefit.** Optimise, rank and reject in a cold call the user
-   chooses, never on every add / delete / has. *(#5, #7, #85)*
+   chooses, never on every add / delete / has. *(#5, #7, #85, #87)*
 5. **At large U, space picks the layout.** A design that costs a fixed share of U up front
    loses to one that pays per live chunk, even at +1 to +4 reads. *(#1, #4, #9)*
 6. **A timing verdict is only as good as its control's isolation and the host state.** A
@@ -56,7 +56,7 @@ vEB PLAN A9, vEB PLAN C-19).
 13. **Quote the claim, not the reviewer's sentence.** *(#45, #70)*
 14. **A DETERMINISTIC gate may not rest on an unverified JIT decision.** A control that only
     flips when TurboFan boxes a value either checks the tier or reports no verdict; otherwise
-    load turns it into a coin. *(#31, #50, #73, #75, #84)*
+    load turns it into a coin. *(#31, #50, #73, #75, #84, #88)*
 15. **One auditor is a sample, not a census.** Two blind auditors with one brief found
     disjoint sets; a cold pass that "checks" a contract once can miss its second application.
     The 2026-12-07 audit is a second source: 3 of 8 distinct findings common, 1 Opus-only, 4
@@ -235,6 +235,15 @@ vEB PLAN A9, vEB PLAN C-19).
   mechanism that reopens this entry.
 - Tier: bytes, reads and the proof DETERMINISTIC; ratios REPORTED (Apple M4 Pro, Node v26.8.2, K = 11, 3 compilations). Runs: S1 and S2 PRELIMINARY 2026-12-29 23:30Z / 23:35Z (load1 2.9 to 3.6), then the deciding lanes once in one `quiet-lock run --strict` hold, 23:41:11 to 23:42:36Z, host QUIET (load1 2.24 at the lock, 2.79 at the end). Ranges above cover both runs unless marked.
 - Sources: RESEARCH.md section 27; `.handoff/research/roaring-r2/` (INTAKE-r2-2026-12-30.md, PROGRESS.md, logs/); #2, #5, #7; prior art: Java FastRankRoaringBitmap #871.
+
+### #87 -- An unchecked container scan for forEach *(REFUSED 2026-12-30, ruling Q-3)*
+- Question: may `forEach` scan each container and ignore what the callback writes (`raw`), with "do not change the set" in the docs?
+- Refused: `raw` gave wrong visits in 5,492 of 6,000 seeded scenarios (325 of them write nothing), with keys that were not in the set, and no error.
+- What it would have gained with six callbacks: bitmaps 0.75 to 0.77 x the successor loop against 1.00 to 1.04 for the checked scan; one-key chunks 0.90 against 1.19 (REPORTED, Apple M4 Pro, Node v26.8.2, K = 11, two runs on 2026-12-30, run 1 QUIET, run 2 PRELIMINARY; the 1.19 is run 2 only).
+- A stamp written by every add and delete, plus a throw, is refused by Law 4: a hot-path cost for a cold feature.
+- Built instead (unreleased, for 0.8.0): the checked scan, which visits what the successor loop would.
+- Trap (Law 1): four row-check mutants survived the first proof, until directed cases moved a metadata page and a slot to another chunk.
+- Sources: RESEARCH.md section 29; `.handoff/PROPOSAL-roaring-foreach.md`; `.handoff/research/roaring-foreach/` (builds.mjs, f0-proof.mjs, logs/).
 
 ---
 
@@ -832,6 +841,13 @@ by file sha8). Sources: audit/2026-12-07/TRIAGE.md, opus-5.5_FINDINGS.md, fable-
 - Rule (Law 14, Law 1): a meter's own cost is measured beside each reading, never once in another lane; an allocation assertion prints its raw
   readings.
 - Sources: `.handoff/evidence/release-0.7.2/` final-test.log, r2-test.log, a5-red/PREREG-3.txt, readout/table.txt.
+
+### #88 -- An allocation window that can scavenge, and a proof instance that took the code with it *(FOUND 2026-12-30, forEach unit, code review r1 and the allocation child; FIXED before release)*
+- The semi-space was not pinned. A window that passes it scavenges, the used size wraps, and `windowGrowth` sees that only when the last read is below the first. A returned 32 B object per restart read 144 / 528 B and the file was green; pinned to 64 MB the same mutant reads 1,048,624 / 4,194,544 B and is red.
+- `test/RoaringRankAlloc.test.js` had the same class and is pinned too; its 0 B claims stay, re-run on the pinned gate.
+- A temporary subclass instance, used for a proof inside a lane process, died in the first gc and took the TurboFan code of a shared method with it ("embedded weak objects cleared"): the lane read "lazy". Code flushing was the first guess and was refuted. The count now runs in its own process.
+- Rule (Law 1, Law 14): pin the semi-space in every allocation window, and keep a throwaway instance out of a process that measures.
+- Sources: `.handoff/evidence/rfe/reviews/review-code-r1.md` blocker 1; `.handoff/evidence/rfe/h2-flush-probe.mjs`, `h2-flush-trace.log`; `test/RoaringForEachAlloc.test.js`, `test/helpers/forEachAllocChild.mjs`.
 
 ---
 

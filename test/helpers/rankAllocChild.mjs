@@ -1,7 +1,8 @@
 // RoaringSet rank / select: the natives child of test/RoaringRankAlloc.test.js (PLAN-roaring-rank-select A-8,
 // A-10). It reads and prints; the parent judges. Outside the npm-test glob on purpose. No timing.
 //
-// node --expose-gc --allow-natives-syntax --no-concurrent-recompilation test/helpers/rankAllocChild.mjs <mode>
+// node --expose-gc --allow-natives-syntax --no-concurrent-recompilation --min-semi-space-size=64
+//   --max-semi-space-size=64 test/helpers/rankAllocChild.mjs <mode>
 //   mode: rank-direct | rank-paged | select-direct | select-paged | control-rank | never:step | never:_rankIn |
 //         never:popcnt32 | retention
 // --no-concurrent-recompilation: a compile ends before the next instruction, so the status read is not a race.

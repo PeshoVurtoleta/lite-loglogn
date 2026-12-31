@@ -573,9 +573,7 @@ rcd.kind = 'full';
 // @ts-expect-error -- dump fields are readonly.
 rdump.size = 1;
 
-// No forEach, iterator, successorInto or static KNOBS.
-// @ts-expect-error -- no forEach.
-r1.forEach(() => {});
+// No iterator, successorInto or static KNOBS.
 // @ts-expect-error -- not iterable.
 for (const k of r1) void k;
 // @ts-expect-error -- no successorInto.
@@ -613,3 +611,17 @@ void rvb;
 // @ts-expect-error -- a vEBTree is not a RoaringSet (no paged, addRange, runOptimize, set ops, dump).
 const rvr: RoaringSet = vb;
 void rvr;
+
+// forEach: fn(key: number, set: RoaringSet), returns void.
+const rfe: void = r1.forEach((k, s) => { const n: number = k; const o: RoaringSet = s; void n; void o; }); void rfe;
+r1.forEach((k) => k * 2);
+// @ts-expect-error -- returns void, not this.
+const rfr: RoaringSet = r1.forEach(() => {}); void rfr;
+// @ts-expect-error -- needs a function.
+r1.forEach();
+// @ts-expect-error -- null is not a function.
+r1.forEach(null);
+// @ts-expect-error -- the key is a number.
+r1.forEach((k: string) => { void k; });
+// @ts-expect-error -- fn gets two arguments, not three.
+r1.forEach((k: number, s: RoaringSet, i: number) => { void i; });

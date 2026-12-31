@@ -2062,6 +2062,15 @@ function throwRRange(lo, hi, u) {
 }
 
 /**
+ * Cold. Throws TypeError when forEach gets something that is not a function, before the first call (an empty set
+ * included). Kept out of the forEach body (string concat stays cold).
+ * @param {*} fn
+ */
+function throwRFn(fn) {
+    throw new TypeError('[lite-loglogn] RoaringSet forEach expected a function; got ' + (fn === null ? 'null' : typeof fn));
+}
+
+/**
  * RoaringSet -- a compressed ordered set over a FIXED universe [0, U),
  * 1 <= U <= 2^32, Roaring-style: the key space splits into 2^16-key chunks,
  * each held in the container kind that fits its keys (kind ids in `_kind`):
@@ -3693,8 +3702,8 @@ export class RoaringSet {
 
     /**
      * Cold, O(chunks both sets hold). |this AND other|. Same `other` contract as intersects(). Neither set
-     * changes. In optimized code allocates nothing for counts < 2^30; a count >= 2^31 on Node (>= 2^30 pointer-compressed)
-     * returns boxed (expected, not measured).
+     * changes. In optimized code allocates nothing for counts < 2^30; a count >= 2^31 on Node (>= 2^30
+     * pointer-compressed) may box as a HeapNumber when the call is not inlined.
      * @param {RoaringSet} other
      * @returns {number}
      */
@@ -3732,7 +3741,8 @@ export class RoaringSet {
 
     /**
      * Cold, O(chunks both sets hold). |this AND NOT other| = size - intersectionSize(other) (one
-     * intersection pass). Same `other` contract and allocation note as intersectionSize().
+     * intersection pass). Same `other` contract and allocation note as intersectionSize(); the note's counts are here
+     * the intersection and the result.
      * @param {RoaringSet} other
      * @returns {number}
      */
@@ -4503,6 +4513,87 @@ export class RoaringSet {
         let x = o !== 0 && u16[d + o - 1] >= s ? u16[d + o - 1] + 1 : s;
         for (; x <= e; x++) u16[d + o++] = x;
         return o;
+    }
+
+    /**
+     * Cold, O(size + live chunks). Calls fn(key, this) for every key in ascending order; fn's return value is ignored.
+     * fn may change the set: the visits are exactly those of the min() / successor() loop (a key deleted before its
+     * turn is skipped, a key added above the current one is visited, one added below is not). Keys only go up, so the
+     * walk ends. An error thrown by fn passes through and the set stays usable. In optimized code allocates nothing
+     * itself; a key >= 2^31 (>= 2^30 on a pointer-compressed engine) may box when fn is not inlined.
+     * TypeError when fn is not a function, before the first call, also on an empty set.
+     * @param {(key: number, set: RoaringSet) => void} fn
+     * @returns {void}
+     */
+    forEach(fn) {
+        if (typeof fn !== 'function') throwRFn(fn);
+        let lo = 0;
+        for (let c = this._nextChunk(0); c >= 0;) {
+            lo = this._eachIn(c, lo, fn);
+            if (lo > 0xFFFF) { c = this._nextChunk(c + 1); lo = 0; }
+        }
+    }
+
+    /**
+     * Cold helper of forEach. Visits the keys >= lo of chunk c in its container. Returns 65536 when the chunk is done,
+     * else the low key to restart at. After every fn call it checks that row m is still chunk c's and that kind and
+     * slot are the same (a FULL chunk has no slot). An array also checks that the key just visited is still in its
+     * place and inside the count; runs, that the run still starts at the same key, that its index is inside the count
+     * and that the key is inside the run; a bitmap re-reads the word. If a check fails, the positions are stale and
+     * the caller searches again from key + 1. Every clause has its own mutant in test/RoaringForEachMutants.test.js.
+     */
+    _eachIn(c, lo, fn) {
+        const m = this._mi(c), kind = this._kind, slots = this._slot, k = kind[m];
+        if (k === 0 || lo > this._cMax[m]) return 65536;
+        const slot = slots[m], hi = c << 16;
+        if (k === 7) {
+            fn((hi | slot) >>> 0, this);
+            return kind[m] === k && slots[m] === slot && this._mi(c) === m ? 65536 : slot + 1;
+        }
+        if (k === 6) {
+            for (; lo < 65536; lo++) {
+                fn((hi | lo) >>> 0, this);
+                if (kind[m] !== k || this._mi(c) !== m) return lo + 1;
+            }
+            return lo;
+        }
+        if (k === 3) {
+            const u32 = this._lU32, b = slot << 11;
+            let w = lo >>> 5, v = u32[b + w] & (-1 << (lo & 31));
+            for (;;) {
+                while (v === 0) { if (++w === 2048) return 65536; v = u32[b + w] | 0; }
+                const t = 31 - Math.clz32(v & -v);
+                fn((hi | (w << 5) | t) >>> 0, this);
+                if (kind[m] !== k || slots[m] !== slot || this._mi(c) !== m) return ((w << 5) | t) + 1;
+                v = u32[b + w] & (-2 << t);
+            }
+        }
+        if (k <= 2) {
+            const a = k === 1 ? this._sData : this._lU16, card = this._card;
+            const base = k === 1 ? slot << 6 : slot << 12;
+            let i = lo === 0 ? 0 : k === 1 ? this._lb16(a, base, card[m] + 1, lo) : this._lbArr(slot, lo);
+            for (;; i++) {
+                const x = a[base + i];
+                fn((hi | x) >>> 0, this);
+                if (kind[m] !== k || slots[m] !== slot || a[base + i] !== x || i > card[m] || this._mi(c) !== m) return x + 1;
+                if (i === card[m]) return 65536;
+            }
+        }
+        const a = k === 5 ? this._sData : this._lU16, runs = this._runs;
+        const base = k === 5 ? slot << 6 : slot << 12;
+        let r = this._lbRun(a, base, runs[m] + 1, lo);
+        for (;; r++) {
+            const p = base + (r << 1), s = a[p];
+            let x = lo > s ? lo : s;
+            for (;; x++) {
+                fn((hi | x) >>> 0, this);
+                if (kind[m] !== k || slots[m] !== slot || a[p] !== s || r > runs[m] || this._mi(c) !== m) return x + 1;
+                const e = s + a[p + 1];
+                if (x > e) return x + 1;
+                if (x === e) break;
+            }
+            if (r === runs[m]) return 65536;
+        }
     }
 
     /** Cold, allocating. A fresh snapshot ({ universe, size, paged, chunks }) independent of later mutation. */

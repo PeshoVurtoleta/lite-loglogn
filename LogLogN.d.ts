@@ -410,7 +410,8 @@ export interface RoaringSetDump {
  *
  * rank / select (number of keys < x; k-th smallest key, 0-based) are cold and linear: no
  * counts are cached, so they read the chunks below the key, then the key's chunk (see the
- * members). A bad argument -> undefined. For iteration use the successor walk.
+ * members). A bad argument -> undefined. For iteration use forEach, or the successor walk to stop early or to start at a
+ * key.
  *
  * Hot methods allocate 0 bytes in optimized code for keys < 2^30. A returned key >= 2^31 on Node
  * (>= 2^30 on Chrome / Electron, pointer-compressed) boxes as a HeapNumber when
@@ -502,6 +503,18 @@ export class RoaringSet {
     select(k: number): number | undefined;
 
     /**
+     * Calls fn(key, set) for every key in ascending order. O(size + live chunks). The return value of fn is ignored: to
+     * stop early, or to start at a key, use the min() / successor() loop.
+     * fn may change the set. The walk then visits exactly what the successor loop would: a key deleted before its turn is
+     * skipped, a key added above the current one is visited. If fn throws, the error passes through and the set stays
+     * usable.
+     * In optimized code allocates nothing itself; hoist fn, since a closure allocates once per call. A key >= 2^31
+     * (>= 2^30 on a pointer-compressed engine) may box when fn is not inlined.
+     * Throws TypeError when fn is not a function, before the first call, also on an empty set.
+     */
+    forEach(fn: (key: number, set: RoaringSet) => void): void;
+
+    /**
      * Cold, O(live chunks). Re-encodes chunks by these rules only (no other chunk moves; a large-slot array
      * never becomes a small array): a chunk holding all 65,536 keys becomes FULL (0 B); a large-slot array
      * becomes runs (small runs when <= 32 runs and a small slot is free) when 2 x runs < keys and
@@ -519,7 +532,8 @@ export class RoaringSet {
      * Counting set ops, cold, O(chunks both sets hold). `other` must be a RoaringSet of the same
      * universe (either layout, a direct x paged pair included; any pageBits): otherwise
      * TypeError (not a RoaringSet) or RangeError (universe mismatch). In optimized code allocate nothing for
-     * counts < 2^30; a count >= 2^31 on Node (>= 2^30 pointer-compressed) returns boxed (EXPECTED, not measured).
+     * counts < 2^30; a count >= 2^31 on Node (>= 2^30 pointer-compressed) may box as a HeapNumber when the call is not
+     * inlined.
      * Neither set changes. The counts of that note are the intersection and the result: a small or zero difference
      * of two huge sets can still box. symmetricDifferenceSize counts the keys in exactly one of the two sets.
      */

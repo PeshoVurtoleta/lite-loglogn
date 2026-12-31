@@ -2349,3 +2349,66 @@ RoaringSet, and the lead is not ruled (only the `rank` kill rule of 28.4 is). Co
 - `rank` (RULED 2026-12-30, maintainer; the rule only, no probe is approved): >= 1.10x at 256, 1,024 and 2,047 words, no loss beyond the A/A band at 0, 1, 8, 16 and 32 words, 0 B/op with a planted-box control, and
   no changed inlining decision or bytecode in `add` / `delete` / `has`.
 - NOT tested anywhere: x64, other Node versions, B/op and inlining of the carry-save body.
+
+## 29. RoaringSet `forEach`, three forms (2026-12-30) -- the checked scan BUILT
+
+Question: can `forEach` beat the `min()` / `successor()` loop, which searches the container again at
+every key, and stay correct when the callback writes? Harnesses and logs:
+`.handoff/research/roaring-foreach/`. Ruling and full text: `.handoff/PROPOSAL-roaring-foreach.md`.
+
+### 29.1 Forms
+
+- `succ`: the successor loop inside the class. 49 B of bytecode.
+- `raw`: one scan per container kind, blind to what the callback writes. 67 + 477 B.
+- `live`: the same scan, which after every callback checks that the container is still this chunk's
+  and, for arrays and runs, that the key just visited is still in place, else restarts at key + 1.
+  A bitmap reads its word again instead. 95 + 1,042 B.
+
+### 29.2 Proof (DETERMINISTIC)
+
+- 6,000 seeded scenarios (adds, deletes, ranges, clears, optimizes near the current key), visits
+  compared with the successor loop on a twin set. `raw` was wrong in 5,492, with keys that were not
+  in the set. `live`: 0 differences in 554,454 visits, plus directed cases for a metadata page and a
+  slot that move to another chunk.
+- `live` has 19 checks; with any one removed the proof fails (19 of 19). Four survived the first
+  run, all the row check on a paged set; directed page cases were added.
+
+### 29.3 Time (REPORTED)
+
+Ratio to the caller's own loop, lower is faster. Apple M4 Pro, Node v26.8.2, K = 11, 3 compilations
+per column, two runs on 2026-12-30: run 1 QUIET (19:16Z, load1 2.62 -> 3.89), run 2 PRELIMINARY
+(19:22Z, load1 7.27 -> 2.08). "6 callbacks": V8 cannot inline any of them. The callback is one
+addition.
+
+| keys in | `live`, 1 callback | `live`, 6 callbacks | `succ`, 6 callbacks |
+|---|---|---|---|
+| one-key chunks (run 2) | 0.75 | 1.19 | 1.18 |
+| small arrays | 0.09 | 0.35 to 0.36 | 1.06 to 1.10 |
+| arrays (run 1) | 0.09 | 0.36 | 1.34 |
+| bitmap, 1 key in 8 | 0.26 to 0.27 | 1.00 to 1.03 | 1.44 |
+| bitmap, 1 key in 2 | 0.24 | 1.03 to 1.04 | 1.43 to 1.47 |
+| runs | 0.14 | 0.58 | 1.17 to 1.20 |
+| full chunk | 0.25 | 1.04 to 1.07 | 1.96 to 1.97 |
+| all kinds mixed | 0.20 to 0.21 | 0.73 to 0.74 | 1.35 |
+| mixed, paged | 0.26 to 0.27 | 0.75 to 0.76 | 1.31 to 1.34 |
+| mixed, keys >= 2^31 | 0.13 | 0.52 to 0.53 | 1.14 to 1.18 |
+
+- With six callbacks `live` is no faster than the caller's loop on bitmaps, a full chunk and one-key
+  chunks (1.00 to 1.19 x). The kill rule (under 0.90 in at least half of the lanes with six
+  callbacks, q3 < 1) passed: 6 of 10 in run 1 (3 of 7 by single kind), 5 of 9 valid lanes in run 2.
+
+### 29.4 Limits
+
+- Run 2 voided both array lanes (AA twin 0.795 and 1.054): the array rows are run 1 only (its
+  one-callback AA read 1.0495, limit 1.05).
+- The direct exit for one-key chunks came after run 1, so that row is run 2 only.
+- In the fuzz a scenario writes in its first 401 callbacks only and is compared for at most 3,000
+  visits; 325 scenarios write nothing. Timed callbacks never write: the cost of a restart is not
+  measured.
+- Not probed: a pointer-compressed engine.
+
+### 29.5 Built
+
+The `live` form is in the engine (unreleased, for 0.8.0): `forEach` 95 B, `_eachIn` 1,042 B (the
+measured method text), plus `throwRFn` 31 B. The 163 existing functions keep their bytecode (V8
+14.6). Tests: `test/RoaringForEach*.test.js`. Refused form: LEDGER #87.

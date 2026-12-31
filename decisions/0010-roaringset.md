@@ -457,3 +457,21 @@ History above is unchanged. This Addendum amends C-6: it gains a fifth counting 
   `intersectionSize`.
 - No new field, and no change to any existing method.
 - The torture R lanes go from 93 to 96.
+
+## Addendum 2026-12-30 -- `forEach`
+
+History above is unchanged. This Addendum amends Q-5 (R2 gets `forEach`; R1 had no iterator) and the
+"there is still no iterator and no `forEach`" line of the rank / select Addendum. There is still no
+iterator.
+
+- Built, unreleased: `forEach(fn)` calls `fn(key, set)` for every key in ascending order. Rulings
+  Q-1..Q-4 of `.handoff/PROPOSAL-roaring-foreach.md`: the arguments are `(key, set)`; the return
+  value of `fn` is ignored and `forEach` returns undefined; `fn` may change the set and the visits
+  equal the `min()` / `successor()` loop; a `fn` that is not a function is a `TypeError` before the
+  first call, also on an empty set.
+- The form is a checked scan: one scan per container kind that, after every call, checks that the
+  row is still the chunk's and that kind and slot are the same (and, per kind, that the position is
+  still right), else it searches again from key + 1.
+- No new field, and no change to any existing method. Two methods (`forEach`, `_eachIn`) and one
+  module function (`throwRFn`) are added.
+- Not built: an unchecked scan, and a stamp plus a throw (LEDGER #87).

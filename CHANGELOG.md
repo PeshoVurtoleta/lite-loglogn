@@ -6,7 +6,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-`RoaringSet` gets `rank(x)`, `select(k)` and `symmetricDifferenceSize(other)`. The range guards of all
+`RoaringSet` gets `rank(x)`, `select(k)`, `symmetricDifferenceSize(other)` and `forEach(fn)`. The range guards of all
 five classes change form, with the same answers: they now also fail closed when `_u` is missing or NaN.
 
 ### Added
@@ -24,6 +24,15 @@ five classes change form, with the same answers: they now also fail closed when 
   sets, over one intersection pass. Same errors as `intersectionSize` (`TypeError` / `RangeError`);
   nothing is written. 0 B in optimized code for counts < 2^30, the counts being the intersection and the
   result; a count >= 2^31 can box when a call is not inlined.
+- **`RoaringSet.forEach(fn)`.** Calls `fn(key, set)` for every key in ascending order; what `fn` returns
+  is ignored. `fn` may change the set: the visits are those of the `min()` / `successor()` loop. An error
+  thrown by `fn` passes through and the set stays usable. Not a function -> `TypeError` before the first
+  call, also on an empty set. Cold, O(size + live chunks). In optimized code allocates nothing itself; a
+  key >= 2^31 (>= 2^30 on a pointer-compressed engine) may box when `fn` is not inlined. No new field.
+  Added bytecode (V8 14.6): `forEach` 95 B, `_eachIn` 1,042 B, `throwRFn` 31 B; the 163 existing
+  functions keep theirs.
+  Why the scan checks its row after every call: `LEDGER.md` #87; see the `forEach` addendum (2026-12-30) of
+  `decisions/0010-roaringset.md`.
 
 ### Changed
 
@@ -34,7 +43,9 @@ five classes change form, with the same answers: they now also fail closed when 
   v26.8.2, V8 14.6; REPORTED, measured 2026-12-30). Gate (DETERMINISTIC, `npm test`):
   `test/BoxFreeParity.test.js`. See `LEDGER.md` #82.
 - **Comments** in `LogLogN.js`: the 0 B claim of the XFastTrie cuckoo reseed names its condition ("in
-  optimized code"), `_lI32` adds no buffer bytes, and the `rank` bound covers arguments and counts.
+  optimized code"), `_lI32` adds no buffer bytes, and the `rank` bound covers arguments and counts. The allocation
+  note of `intersectionSize` / `differenceSize` says that a count >= 2^31 on Node (>= 2^30
+  pointer-compressed) may box when the call is not inlined, not that it returns boxed.
 - The byte pins of the StratifiedBitset, XFastTrie and YFastTrie regions are re-cut to the 0.8.0
   development build (sha256 e324f78b...).
 
@@ -42,7 +53,13 @@ five classes change form, with the same answers: they now also fail closed when 
 
 - New `test/RoaringRank.test.js`, `test/RoaringRankMutants.test.js` and `test/RoaringRankAlloc.test.js`
   (with `test/_roaring-rank-worker.mjs` and `test/helpers/rankAllocChild.mjs`); the `_lb16` call-site
-  census in `test/RoaringLb16.test.js` covers `_rankIn`.
+  census in `test/RoaringLb16.test.js` covers `_rankIn` and `_eachIn` (13 `_lb16` and 6 `_lbArr` call sites,
+  still 10 tests).
+- New `test/RoaringForEach.test.js` (8 tests), `test/RoaringForEachMutants.test.js` (32 tests, 25 engine
+  mutants) and `test/RoaringForEachAlloc.test.js` (12 tests), with `test/_roaring-foreach-worker.mjs` and
+  `test/helpers/forEachAllocChild.mjs`.
+- `test/RoaringRankAlloc.test.js` and `test/RoaringForEachAlloc.test.js` pin the semi-space to 64 MB: an
+  unpinned window can scavenge and read a real allocation as under the limit (`LEDGER.md` #88).
 - `test/BoxFreeParity.test.js` grows from 20 to 23 tests. Its broken-field cells grow from 54 to 108: 54 with
   `_lo` and 54 with `_u` deleted or NaN. On the engine of commit bcf6eb2 exactly the 54 `_u` cells are red.
 - `test/RoaringRank.test.js` (8 tests) has a lane for `rank` / `select` after a page return, a `clear()`

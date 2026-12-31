@@ -242,7 +242,7 @@ vEB PLAN A9, vEB PLAN C-19).
 - Refused: `raw` gave wrong visits in 5,492 of 6,000 seeded scenarios (325 of them write nothing), with keys that were not in the set, and no error.
 - What it would have gained with six callbacks: bitmaps 0.75 to 0.77 x the successor loop against 1.00 to 1.04 for the checked scan; one-key chunks 0.90 against 1.19 (REPORTED, Apple M4 Pro, Node v26.8.2, K = 11, two runs on 2026-12-30, run 1 QUIET, run 2 PRELIMINARY; the 1.19 is run 2 only).
 - A stamp written by every add and delete, plus a throw, is refused by Law 4: a hot-path cost for a cold feature.
-- Built instead (unreleased, for 0.8.0): the checked scan, which visits what the successor loop would.
+- Built instead (released in 0.8.0): the checked scan, which visits what the successor loop would.
 - Trap (Law 1): four row-check mutants survived the first proof, until directed cases moved a metadata page and a slot to another chunk.
 - Sources: RESEARCH.md section 29; `.handoff/PROPOSAL-roaring-foreach.md`; `.handoff/research/roaring-foreach/` (builds.mjs, f0-proof.mjs, logs/).
 
@@ -251,7 +251,7 @@ vEB PLAN A9, vEB PLAN C-19).
 - Refused: with the 16x cut a lane at 23x, which takes the gallop, got slower. Moving the merge to its own method did not remove that (1.093). Cutting at 8x did in the same run (0.998 at 23x, highest array lane 1.011), but not in the later 13-round strict run: 1.035 at 23x, 1.056 at 15x, 1.082 at 18x (`final-timing--strict.log`).
 - The cause is NOT known.
 - Trap (Law 6): a 7-round plain run read "no loss" where 13 strict rounds read up to 8%. A "no loss" verdict needs the longer run.
-- Built instead (unreleased, for 0.8.0): `_mergeArrayArray`, used when the longer side is < 8 x the shorter.
+- Built instead (released in 0.8.0): `_mergeArrayArray`, used when the longer side is < 8 x the shorter.
 - Sources: RESEARCH.md section 30; `.handoff/research/lemire-setops/logs/` (ls1-run4.log, ls1-run5.log, ls1-run6p.log, final-timing--strict.log).
 
 ---
@@ -555,13 +555,13 @@ by file sha8). Sources: audit/2026-12-07/TRIAGE.md, opus-5.5_FINDINGS.md, fable-
 
 ### Scoped audit 2026-12-27
 
-### #82 -- The other half of the same guard is still fail-open, on `_u` *(FOUND 2026-12-27, scoped audit, both auditors; U1, INFO; DEFERRED by ruling R1; FIXED 2026-12-30, unreleased, for 0.8.0)*
+### #82 -- The other half of the same guard is still fail-open, on `_u` *(FOUND 2026-12-27, scoped audit, both auditors; U1, INFO; DEFERRED by ruling R1; FIXED 2026-12-30, released in 0.8.0)*
 - With `_u` missing or NaN, the 25 key guards and 2 bound checks accept keys >= U: `x >= this._u` is false for every x.
   Pre-existing, the same in 0.7.1. Unreachable through the public API. The class of #79.
 - Closed form: `!(x < this._u)`; in the bound checks `!(i < this._u)` / `!(x + 1 < this._u)`. All 25 bytecode sizes stay the
   same with it (Fable 5.2). With only the 25 key guards changed, the exact pins of vEBTree and RoaringSet hold (Opus 5.6).
 - DEFERRED by ruling R1 to the next engine edit. NOT in 0.7.2: 0.7.2 ships the engine code both auditors checked.
-- FIXED 2026-12-30 (unit BF-84, unreleased, for 0.8.0): the 25 key guards and the 2 bound checks have the closed form.
+- FIXED 2026-12-30 (unit BF-84, released in 0.8.0): the 25 key guards and the 2 bound checks have the closed form.
   Same answers, all bytecode sizes unchanged (V8 14.6; REPORTED). Gate: `test/BoxFreeParity.test.js`, 54 `_u` cells.
 - Lesson: `rank()` of the unreleased rank / select unit already had the closed form. After the edit, the anchor of one
   mutant in `test/RoaringRankMutants.test.js` was no longer unique (1 hit became 26), and the guard text that the slip
@@ -585,7 +585,7 @@ by file sha8). Sources: audit/2026-12-07/TRIAGE.md, opus-5.5_FINDINGS.md, fable-
 
 ### Scoped audit 2026-12-31
 
-### #89 -- A count past 2^31 boxed once per loop step, and the docs said once per call *(FOUND 2026-12-31, scoped audit, both auditors; T1, MEDIUM; `select` fixed for TurboFan, the rest documented; unreleased, for 0.8.0)*
+### #89 -- A count past 2^31 boxed once per loop step, and the docs said once per call *(FOUND 2026-12-31, scoped audit, both auditors; T1, MEDIUM; `select` fixed for TurboFan, the rest documented; released in 0.8.0)*
 - On the set of all 2^32 keys, `select(2^32 - 1)` allocated 524,304 B per call in TurboFan code; `rank` and the set-op sizes 8 to 16 KB per call in Maglev code. No answer was wrong.
 - Mechanism: one tagged loop variable. `let r = k` started as the caller's HeapNumber, so every `r -= n` made a new one.
 - FIXED in `select`: `let r = +k`. It reads 32 B per call in TurboFan code (gated, `test/RoaringRankAlloc.test.js`).

@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-31
+
 `RoaringSet` gets `rank(x)`, `select(k)`, `symmetricDifferenceSize(other)` and `forEach(fn)`. The range guards of all
 five classes change form, with the same answers: they now also fail closed when `_u` is missing or NaN.
 Three loops behind `RoaringSet.intersectionSize` and its callers are new: same answers, faster on most measured sizes, up
@@ -60,15 +62,15 @@ to 8% slower on some (12% in earlier runs).
 - **Key guard (engine).** The 25 key guards read `!(x <= this._lo) && !(x < this._u)`. The StratifiedBitset
   and RoaringSet `successor` bound checks read `!(i < this._u)` / `!(x + 1 < this._u)` behind their `_lo` test.
   With `_u` missing or NaN they now fail closed. Before, a key above `_lo` passed the guard. No public API
-  makes such an instance. Same answers. The bytecode sizes of all 162 named functions are unchanged (Node
+  makes such an instance. Same answers. This edit alone changes no bytecode size (162 named functions at that commit; Node
   v26.8.2, V8 14.6; REPORTED, measured 2026-12-30). Gate (DETERMINISTIC, `npm test`):
   `test/BoxFreeParity.test.js`. See `LEDGER.md` #82.
 - **Comments** in `LogLogN.js`: the 0 B claim of the XFastTrie cuckoo reseed names its condition ("in
-  optimized code"), `_lI32` adds no buffer bytes, and the `rank` bound covers arguments and counts. The allocation
-  note of `intersectionSize` / `differenceSize` says that a count >= 2^31 on Node (>= 2^30
+  optimized code"), and `_lI32` adds no buffer bytes. The allocation
+  note of `intersectionSize` / `differenceSize`, also in `LogLogN.d.ts`, says that a count >= 2^31 on Node (>= 2^30
   pointer-compressed) may box up to one HeapNumber per live chunk passed, not one per call.
-- The byte pins of the StratifiedBitset, XFastTrie and YFastTrie regions are re-cut to the 0.8.0
-  development build (sha256 e324f78b...).
+- The byte pins of the StratifiedBitset, XFastTrie and YFastTrie regions are re-cut to
+  this release (sha256 7f0ba238...; e324f78b... is the build that changed the key guards, same region bytes).
 
 ### Tests
 
@@ -1079,7 +1081,8 @@ Repo-only: nothing under this heading is in the tarball.
   / cross-linked recipe, never a drifting reimplementation). Each carries the
   "Recommended resolution -- PENDING USER RATIFICATION at review" stamp.
 
-[Unreleased]: https://github.com/PeshoVurtoleta/lite-loglogn/compare/v0.7.2...HEAD
+[Unreleased]: https://github.com/PeshoVurtoleta/lite-loglogn/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/PeshoVurtoleta/lite-loglogn/compare/v0.7.2...v0.8.0
 [0.7.2]: https://github.com/PeshoVurtoleta/lite-loglogn/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/PeshoVurtoleta/lite-loglogn/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/PeshoVurtoleta/lite-loglogn/compare/v0.6.0...v0.7.0

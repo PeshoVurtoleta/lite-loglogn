@@ -1906,7 +1906,7 @@ test('A6 pins: LogLogN.js sha256; Visualize static imports exactly ["../LogLogN.
         const sha = createHash('sha256').update(readFileSync(join(REPO, 'LogLogN.js'))).digest('hex');
         // The pin is the engine of the release candidate (`shasum -a 256 LogLogN.js`): RE-CUT at every engine change.
         // `npm run test:demo` is a release step; it is not in `npm test` / `npm run verify` (asserted below).
-        assert.equal(sha, 'e810a37b9b813bf909c9015bfcd9a20bbeeb0119faec0f04fc0d3cfe2e42e870',
+        assert.equal(sha, '7f0ba2384aa3c1fe52a459cb0a9734d33264099a8e241594d257c1a302f6d16d',
             'LogLogN.js sha256 differs from the pin: the pin is RE-CUT at every engine change (shasum -a 256 LogLogN.js), ' +
             'and `npm run test:demo` is a release step (it is not in `npm test` / `npm run verify`)');
         const staticImports = (src) => {

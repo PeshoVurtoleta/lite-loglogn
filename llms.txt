@@ -1,6 +1,6 @@
 # @zakkster/lite-loglogn
 
-Version: 0.7.2
+Version: 0.8.0
 License: MIT (c) Zahary Shinikchiev <shinikchiev@yahoo.com>
 Runtime dependencies: none. ESM only. ASCII-only source. sideEffects: false.
 Node: >= 18.
@@ -477,14 +477,14 @@ measurements" below (REPORTED, gates nothing).
 
 ## Gates and measurements (tiered)
 
-- DETERMINISTIC (npm test = 1681 tests, 1680 pass, 1 skipped (the opt-in DEEP small-scope run), 0 fail,
-  one full parallel run, 2026-12-28, exit 0, Node v26.8.2, host PRELIMINARY, load1 2.65 at the start
-  vs baseline 1.34, on the bytes of commit 16e5f83, the last one before the 0.7.2 version edit;
+- DETERMINISTIC (npm test = 1872 tests, 1871 pass, 1 skipped (the opt-in DEEP small-scope run), 0 fail,
+  one full parallel run, 2026-12-31, exit 0, Node v26.8.2, host QUIET, load1 2.08 at the start
+  vs baseline 1.34, on the bytes of commit cabff55, the last one before the 0.8.0 version edit;
   also npm run verify = test + test:types + torture + test:perf + gates:bytecode + test:liteutils): exact counts (words for
   StratifiedBitset and vEBTree, level-table touches for XFastTrie, touches + bucket reads + word moves for YFastTrie), seeded oracle fuzz,
   sibling oracles (lite-o1 BitSet / EliasFano, lite-logn Scapegoat + SortedArray;
   0 divergences), space pins, tier parity, bytecode-size gates, byte pins of
-  the StratifiedBitset, XFastTrie and YFastTrie regions (the 0.8.0 development build, sha256 e324f78b..., no longer the 0.2.0 / 0.4.1 bytes),
+  the StratifiedBitset, XFastTrie and YFastTrie regions (the 0.8.0 build, sha256 7f0ba238..., no longer the 0.2.0 / 0.4.1 bytes),
   and the key-guard B/call gate (test/BoxFreeBcall.test.js: interpreter, Sparkplug and Maglev, a key below _lo and x === _lo;
   0.00 B/call except successor of StratifiedBitset and RoaringSet at x === _lo in the interpreter and Sparkplug, pinned at 16.00
   with a HeapNumber universe alive. Limits: one path per key and method (real inserts, removals, container kinds, paged layout

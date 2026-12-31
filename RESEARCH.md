@@ -2417,7 +2417,7 @@ addition.
 
 ### 29.5 Built
 
-The `live` form is in the engine (unreleased, for 0.8.0): `forEach` 95 B, `_eachIn` 1,042 B (the
+The `live` form is in the engine (released in 0.8.0): `forEach` 95 B, `_eachIn` 1,042 B (the
 measured method text), plus `throwRFn` 31 B. The 163 existing functions keep their bytecode (V8
 14.6). Tests: `test/RoaringForEach*.test.js`. Refused form: LEDGER #87.
 

@@ -5,8 +5,8 @@
  * test/vectors/parity.json pins the bytes + sha256 of the region of LogLogN.js
  * from the `// --- StratifiedBitset (0.2.0)` marker (inclusive) to the next
  * line starting `// --- ` (exclusive: the region ends at the "\n" before that
- * marker), or EOF. Cut from LogLogN.js sha256 e324f78b10fc5ff6 (the re-cut of
- * 2026-12-30: the `_u` half of the five key guards and of the successor bound
+ * marker), or EOF. Cut from LogLogN.js sha256 7f0ba2384aa3c1fe (0.8.0; the
+ * re-cut of 2026-12-30, sha256 e324f78b10fc5ff6, has the same region bytes: the `_u` half of the five key guards and of the successor bound
  * check is closed, `!(x < this._u)`; 12 bytes more than the 0.7.2 region).
  * A later member is appended after a blank line, so the
  * region keeps ending with StratifiedBitset's closing "}\n". The region holds

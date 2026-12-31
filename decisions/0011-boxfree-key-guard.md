@@ -160,7 +160,7 @@ only the VERSION string differs from c465eb08..., and the four region pins above
 
 ## Addendum 2026-12-30 -- `_u` half closed
 
-Unreleased, for 0.8.0. History above is unchanged, except the current-form sentences in Decision and in the
+Released in 0.8.0 (Addendum 2026-12-31). History above is unchanged, except the current-form sentences in Decision and in the
 slip control. This Addendum supersedes the byte pins named above.
 
 - The 25 key guards read `!(x <= this._lo) && !(x < this._u)`. The StratifiedBitset and RoaringSet
@@ -175,3 +175,8 @@ slip control. This Addendum supersedes the byte pins named above.
 - Byte pins: both parity vectors were re-cut to sha256 e324f78b.... Four region pins: StratifiedBitset
   0f1e29e5... (`parity.json`); the pre-vEB prefix a3788fb0..., XFastTrie 03803cc4... and YFastTrie
   56fc6f77... (`parity-prefix.json`).
+
+## Addendum 2026-12-31 -- `_u` half released in 0.8.0
+
+The guard form of the Addendum 2026-12-30 is released in 0.8.0. The released file is sha256 7f0ba238...:
+it differs from e324f78b... in the RoaringSet section and in the VERSION string, and the four region pins above are unchanged.

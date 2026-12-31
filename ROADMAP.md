@@ -371,9 +371,9 @@ StratifiedBitset (v0.2.0)  <-- headline; brings up witness (both sweeps) + tortu
                  LEDGER #85; RULED the same day, .handoff/PROPOSAL-roaring-r2.md section 6: uncached
                  rank / select first, keys < x, undefined on bad arguments; buildRank() waits for a consumer;
                  0.8.0 = rank / select, symmetricDifferenceSize, forEach;
-                 rank / select are BUILT, unreleased;
-                 symmetricDifferenceSize is BUILT, unreleased;
-                 forEach is BUILT, unreleased)
+                 rank / select are BUILT, released in 0.8.0;
+                 symmetricDifferenceSize is BUILT, released in 0.8.0;
+                 forEach is BUILT, released in 0.8.0)
                  |
                  v
               Tier 2 (EliasFano, RoaringSet, FusionTree, IntUniverseMap, SegmentedU -- one per session)
@@ -1084,7 +1084,7 @@ byte-identical. Order and space bound stated up front on each:
   the 0 <-> 1 inflight transitions (only lite-pick Pool.js could own it; parity-pinned; copied by
   design, never imported; eligibility needs a second bitset ANDed at pick time) is a small-U consumer
   of a FastBit1024 / StratifiedBitset tier -- and it needs `rank` / `select`, which StratifiedBitset
-  does not ship (RoaringSet has them, uncached; unreleased, for 0.8.0). It is NOT a RoaringSet consumer (universes too small).
+  does not ship (RoaringSet has them, uncached; released in 0.8.0). It is NOT a RoaringSet consumer (universes too small).
   If rank / select is ever settled for such a tier, in-word select is the one place a lookup table pays (a byte popcount
   + a 256 x 8 select table, ~2 KB; RESEARCH.md 14.7). vEBTree gains nothing from LUTs.
   (Measured 2026-12-30, RESEARCH.md section 27.2: the in-word select table wins as a
@@ -1255,7 +1255,7 @@ which fits this family's bounded-in-U theme (section 2).
 | id | milestone | content | size |
 | --- | --- | --- | --- |
 | **R1** | core set | top-level chunk index + array / bitmap / run containers from a slab pool; `add` / `delete` / `has` / `successor` / `predecessor` / `size` / iterate; conversions at the 4,096 crossover | large |
-| **R2** | set algebra | `union` / `intersect` / `difference` / `xor` container by container (galloping intersection for array x array; as built 2026-12-31 the counting ops use a 4-key-skip merge for arrays of close sizes, RESEARCH 30); `rank` / `select` (built uncached, unreleased, for 0.8.0; no prefix column) | medium |
+| **R2** | set algebra | `union` / `intersect` / `difference` / `xor` container by container (galloping intersection for array x array; as built 2026-12-31 the counting ops use a 4-key-skip merge for arrays of close sizes, RESEARCH 30); `rank` / `select` (built uncached, released in 0.8.0; no prefix column) | medium |
 | **R3** | interop | read / write the portable RoaringFormatSpec; deserialize into pooled containers; fail closed on a malformed stream | medium |
 | R4 *(candidate, 2026-10-21)* | zero-copy view | a read-only `RoaringView` over an `ArrayBuffer` in the portable format: `has` / `successor` jump to one container through the offset header, with no per-container allocation. Reads go through `DataView` (cookie-12347 streams can put containers at odd offsets) | medium |
 
@@ -1325,7 +1325,7 @@ which fits this family's bounded-in-U theme (section 2).
     The count is `symmetricDifferenceSize` here (RoaringSet R2, plus the StratifiedBitset counting forms), on
     FastBit32 / FastBit64 / FastBit1024, and on lite-o1 BitSet Q3. (Rejected: "xorSize"; "Split by class
     family".) Binding; do not re-ask. The operation keeps the name `xor`.
-    BUILT in RoaringSet, unreleased; the StratifiedBitset counting forms stay open.
+    BUILT in RoaringSet, released in 0.8.0; the StratifiedBitset counting forms stay open.
 - **S-H1 StratifiedBitset [min, max] headers (candidate, 2026-11-02, RESEARCH.md 15.4).** min / max in 1
   read (from 4 - 7), out-of-range successor / predecessor in 1 read; two compares per add, a bounded
   re-search when the min or max is deleted. The B5 count gate and the RESEARCH.md 14.8 sweep have measured
@@ -1376,7 +1376,7 @@ which fits this family's bounded-in-U theme (section 2).
     (ours caches it in `_card`); in-word select upstream is popcount halving + <= 7 lowest-bit clears, no PDEP.
     Two further options for the cross-chunk prefix: the dirty watermark, and a count pyramid shaped like
     `_top` (+2 increments per write, bounded reads). lite-pick needs only the in-chunk part (cap <= 2^16 is one
-    chunk). The sheet was handshaken 2026-12-30: uncached `rank` / `select` are built (unreleased, for 0.8.0) and `buildRank()` waits for a named consumer (LEDGER #85).
+    chunk). The sheet was handshaken 2026-12-30: uncached `rank` / `select` are built (released in 0.8.0) and `buildRank()` waits for a named consumer (LEDGER #85).
 - **Input for R3 / R4:** a private snapshot is a copy of the six typed arrays. The portable format stays R3.
 - **Open:**
   - the version slot and the ADR number: ruled at R0 (0.6.0; decisions/0010).
@@ -1414,7 +1414,7 @@ Output: the best-version draft, plus a decision sheet for the maintainer handsha
   a readonly `paged`. Q-3 `addRange(lo, hi)` half-open, fail-closed (precount, RangeError before any write).
   Q-4 positional (universe, maxSmall = 1024, maxLarge = 256, maxPages = all, pageBits = 8), universe required in
   [1, 2^32], no KNOBS. Q-5 R1 has no iterator / rank / select; `dump()` ships; R2: buildRank + rank / select,
-  successorInto, vb2 size classes, deleteRange, forEach. (AMENDED 2026-12-30: forEach BUILT, unreleased, for 0.8.0)
+  successorInto, vb2 size classes, deleteRange, forEach. (AMENDED 2026-12-30: forEach BUILT, released in 0.8.0)
 - Planners done (2026-11-04): 7 group plans and one SPEC (`.handoff/archive/0.6.0/SPEC-roaringset.md`, CURRENT C-1..C-20).
   `_q` is dropped, so every byteLength is 24 B lower than the drafts' (2^32 default 3,036,180 B). runOptimize lands
   with the engine core; the paged hooks land with it too, so paging leaves the hot bodies byte-identical. Timing is
@@ -1559,12 +1559,12 @@ RESEARCH.md section 28. Harley-Seal adds 8 words with carry-save adders and pays
   time, a loop like the ones that read 1.7x to 2.0x from 256 words up in the sibling probes (REPORTED, one host). The gain here is EXPECTED, not
   measured. Whether short prefixes need the plain loop is open. No stored counts, so `add` / `delete` do not change (unlike the live counts of
   RESEARCH 27, a WALL).
-- **Second site BUILT (2026-12-31, unreleased, for 0.8.0; RESEARCH 30): `_intersectBitmapBitmap`,** directly only for a group of 32 words that are non-empty in both containers (`(sumA & sumB) === -1`). With random
+- **Second site BUILT (2026-12-31, released in 0.8.0; RESEARCH 30): `_intersectBitmapBitmap`,** directly only for a group of 32 words that are non-empty in both containers (`(sumA & sumB) === -1`). With random
   keys that is about half the groups at 13% density and almost all at 20%; practically none at 6% or below (arithmetic).
 - `_rangeScanN` has the same consecutive loop as `rank`; the run-start counts in `runOptimize` and `_rangeScanR` always visit all 2,048 words. `_selBmp` does
   not fit directly.
 - The `rank` half stays a lead. First step: an untracked probe with the kill rules of RESEARCH 28.4 (the `rank` rule was ruled 2026-12-30), no source
-  edit. That probe is not approved, and the `rank` half is not in 0.8.0 unless the maintainer rules it.
+  edit. That probe is not approved, and the `rank` half is not in 0.8.0.
 - **Reopens with:** the maintainer's word, or a consumer that ranks bitmaps or compares dense sets often.
 
 MIT (c) Zahary Shinikchiev

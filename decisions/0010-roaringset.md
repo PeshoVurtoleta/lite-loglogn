@@ -428,7 +428,7 @@ History above is unchanged. This Addendum supersedes the figures named below, fo
 History above is unchanged. This Addendum amends P-4 (R2 rank is a cold `buildRank()`) and Q-5 (no
 rank or select). Iteration is unchanged: there is still no iterator and no `forEach`.
 
-- Built, unreleased: `rank(x)` is the number of keys < x, x an integer in [0, universe], with
+- Built, released in 0.8.0: `rank(x)` is the number of keys < x, x an integer in [0, universe], with
   `rank(universe) === size`. `select(k)` is the k-th smallest key, 0-based, with
   `select(rank(x)) === x` for every key x. A bad argument returns `undefined`; neither method throws
   or writes. No new field and no new byte: `byteLength` is unchanged.
@@ -454,7 +454,7 @@ rank or select). Iteration is unchanged: there is still no iterator and no `forE
 
 History above is unchanged. This Addendum amends C-6: it gains a fifth counting op.
 
-- Built, unreleased: `symmetricDifferenceSize(other)` is the number of keys in exactly one of the two
+- Built, released in 0.8.0: `symmetricDifferenceSize(other)` is the number of keys in exactly one of the two
   sets, |A| + |B| - 2|A n B|, over one intersection pass. Same `other` contract as
   `intersectionSize`.
 - No new field, and no change to any existing method.
@@ -466,7 +466,7 @@ History above is unchanged. This Addendum amends Q-5 (R2 gets `forEach`; R1 had 
 "there is still no iterator and no `forEach`" line of the rank / select Addendum. There is still no
 iterator.
 
-- Built, unreleased: `forEach(fn)` calls `fn(key, set)` for every key in ascending order. Rulings
+- Built, released in 0.8.0: `forEach(fn)` calls `fn(key, set)` for every key in ascending order. Rulings
   Q-1..Q-4 of `.handoff/PROPOSAL-roaring-foreach.md`: the arguments are `(key, set)`; the return
   value of `fn` is ignored and `forEach` returns undefined; `fn` may change the set and the visits
   equal the `min()` / `successor()` loop; a `fn` that is not a function is a `TypeError` before the
@@ -482,7 +482,7 @@ iterator.
 
 History above is unchanged, except the set-op line of the Boxing note, corrected on 2026-12-31 (LEDGER #89).
 
-- Built, unreleased: array x bitmap with no branch per key; a carry-save adder (`csAnd32`) for a
+- Built, released in 0.8.0: array x bitmap with no branch per key; a carry-save adder (`csAnd32`) for a
   32-word group whose words are non-empty in both bitmaps; a 4-key-skip merge (`_mergeArrayArray`)
   for two arrays when the longer is < 8 x the shorter. `intersects` keeps its early exit and its old
   paths.
